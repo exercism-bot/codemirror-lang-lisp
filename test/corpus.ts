@@ -12,7 +12,7 @@
 // Racket in one subdirectory and Common Lisp in another and the report tells
 // you which dialect is dragging the total down.
 
-import {parser} from "../dist/parser.js"
+import {parser} from "../dist/index.js"
 import {readdirSync, readFileSync, statSync} from "fs"
 import {basename, dirname, join} from "path"
 

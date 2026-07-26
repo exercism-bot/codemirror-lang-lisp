@@ -53,6 +53,8 @@ function formIndent(context: TreeIndentContext) {
   return base + context.unit
 }
 
+/// A language provider based on the Lezer Lisp parser in this package,
+/// extended with highlighting and indentation information.
 export const lispLanguage = LRLanguage.define({
   name: "lisp",
   parser: parser.configure({
@@ -109,10 +111,12 @@ const specialForms =
     .split(" ")
     .map(label => ({label, type: "keyword"}))
 
+/// Autocompletion for the special forms the grammar recognises.
 export const lispCompletion: CompletionSource = completeFromList(specialForms)
 
-/// Language support for the Lisp family: Common Lisp, Scheme, Racket and the
-/// smaller dialects that share their reader.
+/// Lisp language support, with completion for the special forms. Serves
+/// Common Lisp, Scheme, Racket, Emacs Lisp and the smaller dialects that
+/// share their reader.
 export function lisp() {
   return new LanguageSupport(lispLanguage, [lispLanguage.data.of({autocomplete: lispCompletion})])
 }

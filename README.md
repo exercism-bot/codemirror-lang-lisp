@@ -1,61 +1,67 @@
-# @codincod/codemirror-lang-lisp
+# @codincod/codemirror-lang-lisp [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-lisp.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-lisp)
 
-Lisp language support for [CodeMirror 6](https://codemirror.net/6/), built on a
-[Lezer](https://lezer.codemirror.net/) grammar.
+[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/main/CHANGELOG.md) ]
 
-One parser for the family rather than one member: Common Lisp, Scheme, Racket,
-Emacs Lisp, and the smaller dialects that share their reader.
+This package implements Lisp language support for the
+[CodeMirror](https://codemirror.net/) code editor, using a
+[Lezer](https://lezer.codemirror.net/) grammar written for this package.
 
-```js
+One parser serves the family: Common Lisp, Scheme, Racket, Emacs Lisp, and the
+smaller dialects that share their reader. They differ in what the reader does
+before the lists are built, and agree about everything after.
+
+CodeMirror ships Common Lisp and Scheme as CodeMirror 5 stream modes. A stream
+mode colours tokens and stops there. Without a tree there is no structural
+folding, no indentation that knows what a form is, and no node-aware selection.
+
+This code is released under an
+[MIT license](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/main/LICENSE).
+
+## Usage
+
+```javascript
 import {EditorView, basicSetup} from "codemirror"
 import {lisp} from "@codincod/codemirror-lang-lisp"
 
-new EditorView({
-  doc: "(defun greet (name)\n  (format t \"hello, ~a~%\" name))\n",
-  extensions: [basicSetup, lisp()],
-  parent: document.body
+const view = new EditorView({
+  parent: document.body,
+  doc: `(defun greet (name)\n  (format t "hello, ~a~%" name))`,
+  extensions: [basicSetup, lisp()]
 })
 ```
 
-## Why
+## Coverage
 
-CodeMirror ships Common Lisp and Scheme as CodeMirror 5 stream modes, which
-colour tokens and stop there. A stream mode has no tree, so there is no
-structural folding, no indentation that knows what a form is, and no node-aware
-selection. This is a real parser, so you get all three.
+Which reader constructs the grammar carries was decided by counting them across
+5618 snippets, so a few things that look like omissions are deliberate.
 
-## What it covers
+Brackets and braces are lists. Racket and R6RS write `[` where the standard
+writes `(`, and no dialect gives it a different meaning; brackets appear in 22%
+of the corpus. `#lang` takes its whole line, because that line names the reader
+instead of being a form the reader produces, and it appears in 17.5%.
 
-The constructs were chosen by counting them across a 5618-snippet corpus rather
-than by reading the standards, which is why some things that look like
-omissions are deliberate.
+Also handled: the quote family (`'`, `` ` ``, `,`, `,@`, `#'`, `` #` ``, `#,`,
+`#,@`), both keyword spellings (`:name` and `#:name`), characters, booleans,
+vectors and structs (`#(`, `#s(`, `#3a(`), dotted pairs, `|symbols with
+spaces|`, ratios and the radix prefixes `#x` `#b` `#o` `#d` `#e` `#i`, `#;`
+datum comments, `#+`/`#-` reader conditionals, and comments in both forms with
+`#| |#` nesting properly.
 
-- Lists in all three spellings. `[` and `{` are accepted wherever `(` is, since
-  Racket and R6RS use brackets for readability and no dialect gives them a
-  different meaning. Brackets appear in 22% of the corpus.
-- The quote family: `'`, `` ` ``, `,`, `,@`, and the `#` forms `#'`, `` #` ``,
-  `#,`, `#,@`.
-- Both keyword spellings, `:name` and `#:name`.
-- `#lang`, which takes its whole line, because that line names the reader
-  rather than being a form the reader produces.
-- Characters (`#\a`, `#\space`, `#\(`), booleans, vectors and structs (`#(`,
-  `#s(`, `#3a(`), dotted pairs, and `|symbols with spaces|`.
-- Numbers including ratios, exponents, and the radix and exactness prefixes
-  `#x` `#b` `#o` `#d` `#e` `#i`.
-- `#;` datum comments and `#+`/`#-` reader conditionals.
-- Comments in both forms, with `#| |#` nesting properly.
-- Multi-line strings, which matters more than it sounds: every Common Lisp
-  definition may carry a docstring and most of them wrap.
+Strings may span lines. That sounds like a detail and is not one. Every Common
+Lisp definition may carry a docstring, most of them wrap, and a token that
+stopped at the line end closed the string early, read the prose as symbols, and
+then took the real closing quote for the start of the next string. Every form
+after it in the file shifted by one.
 
 Special forms are lifted out of `Symbol` into their own node, so structure can
-be told from application at a glance. The list is a union across dialects, on
-the reasoning that a name which is ordinary in the dialect on screen costs one
-miscoloured symbol, while leaving it out costs every file that uses it.
+be told from application at a glance. The list is a union across dialects. A
+name that is ordinary in the dialect on screen costs one miscoloured symbol;
+leaving it out costs every file that uses it.
 
 ## Accuracy
 
-Measured against 5618 Rosetta Code snippets, counting a file as clean only when
-the parse leaves no error node at all:
+Measured against 5618 Rosetta Code snippets. A file counts as clean only when
+the parse leaves no error node anywhere.
 
 | | Snippets | Clean |
 | --- | --: | --: |
@@ -67,29 +73,38 @@ the parse leaves no error node at all:
 | EchoLisp | 310 | 96.45% |
 | Emacs Lisp | 260 | 98.46% |
 
-Of the 96 files that do not parse cleanly, 74 have genuinely unbalanced
-brackets: they are fragments, transcripts of a REPL session, or shell command
-lines that were filed as source. No parser reads those.
+96 files are not clean. 74 of those have unbalanced brackets: they are
+fragments, transcripts of a REPL session, or shell command lines filed as
+source. No parser reads them.
 
-`npm run corpus -- path/to/files` runs that measurement against your own
-directory. No corpus ships with the package; Rosetta Code is CC BY-SA and
-cannot be redistributed under this licence.
+`npm run corpus -- path/to/files` runs that measurement over your own
+directory. No corpus ships here. Rosetta Code is CC BY-SA and cannot be
+redistributed under this licence.
 
 ## Known limits
 
-- PicoLisp reads `]` as a super-parenthesis that closes every open bracket at
-  once. That cannot be reconciled with Racket's `[` matching `]` without
-  knowing which dialect is on screen, and Racket is the larger share, so
-  brackets match here.
-- Special forms are recognised by name and not by scope, so a variable named
-  `for` or `match` is coloured as a keyword.
+PicoLisp reads `]` as a super-parenthesis closing every open bracket at once.
+That cannot be reconciled with Racket's `[` matching `]` without knowing which
+dialect is on screen. Racket is the larger share, so brackets match.
 
-## API
+Special forms are recognised by name and never by scope, so a variable called
+`for` or `match` is coloured as a keyword.
 
-- `lisp()` returns a `LanguageSupport` with completion for the special forms.
-- `lispLanguage` is the `LRLanguage`, if you want to configure it yourself.
-- `parser` is the raw Lezer parser.
+## API Reference
 
-## Licence
+**`lisp`**`() → LanguageSupport`
 
-MIT
+Lisp language support, with completion for the special forms.
+
+**`lispLanguage`**`: LRLanguage`
+
+A language provider based on the Lezer Lisp parser in this package, extended
+with highlighting and indentation information.
+
+**`lispCompletion`**`: CompletionSource`
+
+Autocompletion for the special forms the grammar recognises.
+
+**`parser`**`: LRParser`
+
+The raw Lezer parser, for tooling that wants the tree without an editor.

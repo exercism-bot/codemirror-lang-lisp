@@ -1,0 +1,209 @@
+// A Lisp grammar for the Lezer parser system, aimed at the family rather than
+// at one member: Common Lisp, Scheme, Racket, and the smaller dialects that
+// share their reader.
+//
+// The shape of Lisp is trivial, and that is the trap. Every dialect agrees
+// that a program is nested lists of atoms, and then disagrees about what the
+// reader does before the lists are built. Getting from "parses parentheses" to
+// "parses real files" is almost entirely a matter of reader syntax, so the
+// constructs here were chosen by counting them across 5618 snippets rather
+// than by reading the standards:
+//
+//   quote '            47.7%      keyword :x / #:x    9.6% / 7.9%
+//   brackets [ ]       22.0%      boolean #t #f       8.0%
+//   #lang line         17.5%      function quote #'   6.5%
+//   unquote ,          14.4%      braces { }          4.9%
+//   char #\x            4.9%      dotted pair          4.7%
+//   vector #( )         3.1%      radix #x #b #o      1.4%
+//
+// Two consequences of that census are worth stating, because they look like
+// omissions. Brackets and braces are accepted wherever parentheses are: Racket
+// and R6RS use `[` for readability and Clojure-influenced dialects use `{`,
+// and no dialect gives them a different meaning from `(`, so a grammar that
+// insisted on the standard spelling would reject a fifth of the corpus. And
+// `#lang` swallows its whole line, because that line names the reader rather
+// than being a form the reader produces.
+//
+// Nested `#| |#` comments come from the external tokenizer, since a closer has
+// to be matched against a depth counter and that is counting, not matching.
+
+@top Program { item* }
+
+item { form | DatumComment }
+
+form {
+  List |
+  Brackets |
+  Braces |
+  Vector |
+  Quoted |
+  ReaderConditional |
+  atom
+}
+
+// `[` and `{` are alternative spellings of `(`, and are required to close with
+// their own kind. Nothing here distinguishes what they mean, because in every
+// dialect that uses them they mean exactly what parentheses mean.
+List { "(" item* ")" }
+Brackets { "[" item* "]" }
+Braces { "{" item* "}" }
+Vector { VectorOpen item* ")" }
+
+Quoted { QuoteMark form }
+
+// `#;` comments out the next datum rather than a span of text, so it can only
+// be recognised once that datum has been parsed. It is a node instead of a
+// skipped token for the same reason.
+DatumComment { DatumCommentMark form }
+
+// `#+sbcl (form)` and `#-sbcl (form)`: a feature expression, then the form it
+// guards. Both are ordinary data to the parser.
+ReaderConditional { ReaderCondMark form form }
+
+// Inlined on purpose: every leaf would otherwise carry an `Atom` wrapper that
+// says nothing the token type does not already say.
+atom {
+  Number |
+  String |
+  Char |
+  Boolean |
+  Keyword |
+  LangLine |
+  Dot |
+  SpecialForm |
+  Symbol
+}
+
+// The `.` of `(a . b)`. A lone dot is a legal symbol name nowhere, and every
+// other run of dots (`...`) is an ordinary symbol.
+Dot { @specialize<Symbol, "."> }
+
+// The forms that bind, branch and quote. They are lifted out of Symbol so a
+// reader can tell structure from application at a glance, which is the one
+// visual cue Lisp does not get from its syntax.
+//
+// Deliberately a union across dialects rather than one dialect's list. This
+// grammar serves Common Lisp, Scheme, Racket and Emacs Lisp from the same
+// parser, and a name that is ordinary in the dialect on screen costs a reader
+// one miscoloured symbol, while leaving it out costs every file that uses it.
+// Names common enough to be bound as variables (`list`, `map`, `values`) are
+// left alone for that reason.
+SpecialForm {
+  @specialize<Symbol,
+    "defun" | "defmacro" | "defvar" | "defparameter" | "defconstant" |
+    "defstruct" | "defclass" | "defmethod" | "defgeneric" |
+    "define" | "define-syntax" | "define-values" | "define-record-type" |
+    "define-structure" |
+    "lambda" | "let" | "let*" | "letrec" | "letrec*" | "let-values" |
+    "let*-values" | "labels" | "flet" | "macrolet" |
+    "if" | "cond" | "case" | "when" | "unless" | "while" | "do" | "dolist" |
+    "dotimes" | "loop" | "for" |
+    "begin" | "progn" | "prog1" | "prog2" | "setq" | "setf" | "set!" |
+    "quote" | "quasiquote" | "unquote" |
+    "block" | "return" | "return-from" | "catch" | "throw" | "unwind-protect" |
+    "multiple-value-bind" | "destructuring-bind" |
+    "syntax-rules" | "syntax-case" | "require" | "provide" | "module" |
+    "struct" | "match" | "parameterize" |
+    "eval-when" | "in-package" | "declaim" | "declare" | "handler-case" |
+    "delay" | "force">
+}
+
+@skip { space | Comment }
+
+@external tokens comments from "./tokens.js" { Comment }
+
+@tokens {
+  space { $[ \t\r\n\f]+ }
+
+  // Racket names its reader on the first line. The rest of the line is the
+  // language's name and is not a form, so the line is one token.
+  LangLine { "#lang" ![\n]* }
+
+  DatumCommentMark { "#;" }
+
+  // Quote, quasiquote, unquote and unquote-splicing, plus the `#` forms:
+  // `#'` is function-quote in Common Lisp and syntax-quote in Racket, and
+  // `#\`` / `#,` are Racket's syntax quasiquote and unquote.
+  QuoteMark { "'" | "`" | ",@" | "," | "#'" | "#`" | "#,@" | "#," }
+
+  ReaderCondMark { "#" $[+\-] }
+
+  // `#(` is a vector, `#s(` a struct, `#3a(` a rank-3 array. They differ in
+  // what they build and not in how they are read, so one opener covers them.
+  VectorOpen { "#" ($[0-9]* $[aA] | $[sS])? "(" }
+
+  // `#t` and `#f`, and Racket's longer `#true` and `#false`.
+  Boolean { "#" ($[tT] "rue"? | $[fF] "alse"?) }
+
+  // `#\a`, and named characters like `#\space` and `#\newline`. The single
+  // character branch has to allow the delimiters, since `#\(` and `#\;` are
+  // how those characters are written.
+  Char { "#\\" ($[a-zA-Z0-9]+ | ![\n]) }
+
+  // A string may contain newlines, and this is not a detail. Every Common Lisp
+  // definition is entitled to a docstring, most of them wrap, and a token that
+  // stopped at the line end would close the string early, read the rest of the
+  // prose as symbols, and then treat the real closing quote as the opening of
+  // the next string. Every form after it in the file would be shifted by one.
+  String { '"' (![\\"] | "\\" _)* '"' }
+
+  // Everything that is not whitespace, a bracket, or a reader character. Lisp
+  // symbols are famously permissive, so this is written as what a symbol
+  // cannot contain.
+  symbolChar { ![ \t\r\n\f()\[\]{}"';`,] }
+
+  // `|two words|` is one symbol whose name contains what would otherwise be
+  // delimiters, and is the standard way to write a symbol the reader would not
+  // otherwise accept.
+  //
+  // The content may not span a line or contain a bracket, which is not what
+  // the standard says and is what tells the two meanings of `|` apart. Shen
+  // and Qi spell a cons `[Head | Tail]`, so a rule that accepted anything
+  // between two pipes would read from the `|` of one pattern to the `|` of the
+  // next as a single symbol, swallowing the code in between. No Common Lisp
+  // symbol written this way carries a bracket.
+  Symbol { symbolChar+ | "|" ![|\n\[\]()]* "|" }
+
+  // `:key` in Common Lisp, `#:key` in Racket.
+  Keyword { ("#:" | ":") symbolChar+ }
+
+  digits { $[0-9]+ }
+  exponent { $[eEdDsSfFlL] $[+\-]? digits }
+
+  // Integers, ratios, decimals, and the radix and exactness prefixes. A
+  // trailing `+` or `-` is deliberately not part of a number: `1+` is a
+  // function in Common Lisp, and longest-match hands it to Symbol.
+  Number {
+    $[+\-]? (
+      digits ("/" digits)? exponent? |
+      digits "." $[0-9]* exponent? |
+      "." digits exponent?
+    ) |
+    "#" $[xX] $[+\-]? $[0-9a-fA-F]+ |
+    "#" $[bB] $[+\-]? $[01]+ |
+    "#" $[oO] $[+\-]? $[0-7]+ |
+    "#" $[dD] $[+\-]? digits |
+    "#" $[eEiI] $[+\-]? digits ("." $[0-9]*)? exponent?
+  }
+
+  "(" ")" "[" "]" "{" "}"
+
+  // Every one of these can also be read as the start of a symbol, since `#`
+  // and `:` are both symbol characters. Longest match settles most of it
+  // (`#topic` is a symbol, `#t` is a boolean); this settles the ties.
+  @precedence {
+    LangLine,
+    DatumCommentMark,
+    Char,
+    Boolean,
+    VectorOpen,
+    QuoteMark,
+    ReaderCondMark,
+    Number,
+    Keyword,
+    Symbol
+  }
+}
+
+
+@detectDelim

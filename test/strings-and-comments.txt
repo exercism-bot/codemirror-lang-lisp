@@ -1,0 +1,61 @@
+# A line comment
+
+; a note
+(f 1)
+
+==>
+
+Program(Comment,List("(",Symbol,Number,")"))
+
+# A block comment
+
+#| a note |#
+(f 1)
+
+==>
+
+Program(Comment,List("(",Symbol,Number,")"))
+
+# Block comments nest
+
+#| outer #| inner |# still outer |#
+(f 1)
+
+==>
+
+Program(Comment,List("(",Symbol,Number,")"))
+
+# A string spans lines
+
+(defun f ()
+  "A docstring
+   that wraps."
+  1)
+
+==>
+
+Program(List("(",SpecialForm,Symbol,List("(",")"),String,Number,")"))
+
+# An escaped quote does not end the string
+
+(print "say \"hi\"")
+
+==>
+
+Program(List("(",Symbol,String,")"))
+
+# A semicolon inside a string is not a comment
+
+(print "; not a comment")
+
+==>
+
+Program(List("(",Symbol,String,")"))
+
+# Comment characters written as character literals
+
+(list #\; #\|)
+
+==>
+
+Program(List("(",Symbol,Char,Char,")"))

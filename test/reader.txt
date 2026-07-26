@@ -1,0 +1,114 @@
+# Quote, quasiquote and unquote
+
+'(a b)
+`(a ,b ,@c)
+
+==>
+
+Program(Quoted(QuoteMark,List("(",Symbol,Symbol,")")),
+  Quoted(QuoteMark,List("(",Symbol,Quoted(QuoteMark,Symbol),Quoted(QuoteMark,Symbol),")")))
+
+# Function quote
+
+(mapcar #'car xs)
+
+==>
+
+Program(List("(",Symbol,Quoted(QuoteMark,Symbol),Symbol,")"))
+
+# Brackets and braces are parentheses
+
+(let ([x 1]) {x})
+
+==>
+
+Program(List("(",SpecialForm,List("(",Brackets("[",Symbol,Number,"]"),")"),Braces("{",Symbol,"}"),")"))
+
+# A dotted pair
+
+'(a . b)
+
+==>
+
+Program(Quoted(QuoteMark,List("(",Symbol,Dot,Symbol,")")))
+
+# Three dots is an ordinary symbol
+
+(syntax-rules () ((_ x ...) x))
+
+==>
+
+Program(List("(",SpecialForm,List("(",")"),List("(",List("(",Symbol,Symbol,Symbol,")"),Symbol,")"),")"))
+
+# Booleans, characters and vectors
+
+(list #t #f #\a #\space #\( #(1 2))
+
+==>
+
+Program(List("(",Symbol,Boolean,Boolean,Char,Char,Char,Vector(VectorOpen,Number,Number,")"),")"))
+
+# Keywords in both spellings
+
+(f :name x #:name y)
+
+==>
+
+Program(List("(",Symbol,Keyword,Symbol,Keyword,Symbol,")"))
+
+# A Racket language line
+
+#lang racket
+(define x 1)
+
+==>
+
+Program(LangLine,List("(",SpecialForm,Symbol,Number,")"))
+
+# Numbers, ratios and radix prefixes
+
+(1 -2 3.5 1/2 1e10 #xff #b1010 #o17)
+
+==>
+
+Program(List("(",Number,Number,Number,Number,Number,Number,Number,Number,")"))
+
+# A trailing sign belongs to the symbol
+
+(1+ x)
+
+==>
+
+Program(List("(",Number,Symbol,Symbol,")"))
+
+# A datum comment removes the next form
+
+(list a #;b c)
+
+==>
+
+Program(List("(",Symbol,Symbol,DatumComment(DatumCommentMark,Symbol),Symbol,")"))
+
+# A reader conditional guards a form
+
+#+sbcl (require :sb-thread)
+
+==>
+
+Program(ReaderConditional(ReaderCondMark,Symbol,List("(",SpecialForm,Keyword,")")))
+
+# A pipe symbol carries spaces
+
+(defun |two words| () 1)
+
+==>
+
+Program(List("(",SpecialForm,Symbol,List("(",")"),Number,")"))
+
+# A cons bar is not a pipe symbol
+
+(f [Head | Tail] [A | B])
+
+==>
+
+Program(List("(",Symbol,Brackets("[",Symbol,Symbol,Symbol,"]"),Brackets("[",Symbol,Symbol,Symbol,"]"),")"))

@@ -1,6 +1,6 @@
 # @codincod/codemirror-lang-lisp [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-lisp.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-lisp)
 
-[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/main/CHANGELOG.md) ]
+[ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/CHANGELOG.md) ]
 
 This package implements Lisp language support for the
 [CodeMirror](https://codemirror.net/) code editor, using a
@@ -15,7 +15,7 @@ mode colours tokens and stops there. Without a tree there is no structural
 folding, no indentation that knows what a form is, and no node-aware selection.
 
 This code is released under an
-[MIT license](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/main/LICENSE).
+[MIT license](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/LICENSE).
 
 ## Usage
 

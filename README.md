@@ -14,6 +14,9 @@ CodeMirror ships Common Lisp and Scheme as CodeMirror 5 stream modes. A stream
 mode colours tokens and stops there. Without a tree there is no structural
 folding, no indentation that knows what a form is, and no node-aware selection.
 
+Written in part for [CodinCod](https://codincod.com/), a competitive coding
+platform, where it colours the editor people solve puzzles in.
+
 This code is released under an
 [MIT license](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/LICENSE).
 

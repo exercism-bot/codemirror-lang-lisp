@@ -10,7 +10,10 @@ import {
 import {styleTags, tags as t} from "@lezer/highlight"
 import {completeFromList, CompletionSource} from "@codemirror/autocomplete"
 
-const lists = "List Brackets Braces Vector"
+// The nodes that hold a sequence of forms, and so both fold and indent as one.
+const lists = "List Brackets Braces Vector Bindings BoundList"
+
+const listNames = new Set(lists.split(" "))
 
 const closesForm = /^\s*[)\]}]/
 
@@ -42,9 +45,10 @@ function formIndent(context: TreeIndentContext) {
 
   const open = context.node.firstChild
   const head = open?.nextSibling
-  if (!head || head.name === "SpecialForm") return base + context.unit
+  if (!head || head.name === "SpecialForm" || head.name === "Binder")
+    return base + context.unit
 
-  if (lists.includes(head.name)) return context.column(head.from)
+  if (listNames.has(head.name)) return context.column(head.from)
 
   const argument = head.nextSibling
   if (argument && context.lineAt(argument.from).from === context.lineAt(head.from).from)
@@ -67,6 +71,17 @@ export const lispLanguage = LRLanguage.define({
       }),
       styleTags({
         SpecialForm: t.keyword,
+        // A form that binds names. `definitionKeyword` sits under `keyword`, so
+        // a theme with nothing to say about the distinction still paints it as
+        // one, and a theme that does can tell `let` from `if`.
+        Binder: t.definitionKeyword,
+        // The name a binder gives: `f` in `(defun f (a b) ...)`.
+        Definition: t.definition(t.variableName),
+        // The head of a list is what the list applies. A theme paints a call
+        // differently from the names it is passed in every other language, and
+        // Lisp is the one where that matters most: it has no other way of
+        // saying which of the words in a form is the verb.
+        Callee: t.function(t.variableName),
         Symbol: t.variableName,
         Keyword: t.atom,
         Boolean: t.bool,

@@ -5,7 +5,7 @@
 
 ==>
 
-Program(Comment,List("(",Symbol,Number,")"))
+Program(Comment,List("(",Callee,Number,")"))
 
 # A block comment
 
@@ -14,7 +14,7 @@ Program(Comment,List("(",Symbol,Number,")"))
 
 ==>
 
-Program(Comment,List("(",Symbol,Number,")"))
+Program(Comment,List("(",Callee,Number,")"))
 
 # Block comments nest
 
@@ -23,7 +23,7 @@ Program(Comment,List("(",Symbol,Number,")"))
 
 ==>
 
-Program(Comment,List("(",Symbol,Number,")"))
+Program(Comment,List("(",Callee,Number,")"))
 
 # A string spans lines
 
@@ -34,7 +34,7 @@ Program(Comment,List("(",Symbol,Number,")"))
 
 ==>
 
-Program(List("(",SpecialForm,Symbol,List("(",")"),String,Number,")"))
+Program(List("(",Binder,Definition,Bindings("(",")"),String,Number,")"))
 
 # An escaped quote does not end the string
 
@@ -42,7 +42,7 @@ Program(List("(",SpecialForm,Symbol,List("(",")"),String,Number,")"))
 
 ==>
 
-Program(List("(",Symbol,String,")"))
+Program(List("(",Callee,String,")"))
 
 # A semicolon inside a string is not a comment
 
@@ -50,7 +50,7 @@ Program(List("(",Symbol,String,")"))
 
 ==>
 
-Program(List("(",Symbol,String,")"))
+Program(List("(",Callee,String,")"))
 
 # Comment characters written as character literals
 
@@ -58,4 +58,4 @@ Program(List("(",Symbol,String,")"))
 
 ==>
 
-Program(List("(",Symbol,Char,Char,")"))
+Program(List("(",Callee,Char,Char,")"))

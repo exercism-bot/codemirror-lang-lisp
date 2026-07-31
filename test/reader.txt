@@ -5,8 +5,8 @@
 
 ==>
 
-Program(Quoted(QuoteMark,List("(",Symbol,Symbol,")")),
-  Quoted(QuoteMark,List("(",Symbol,Quoted(QuoteMark,Symbol),Quoted(QuoteMark,Symbol),")")))
+Program(Quoted(QuoteMark,List("(",Callee,Symbol,")")),
+  Quoted(QuoteMark,List("(",Callee,Quoted(QuoteMark,Symbol),Quoted(QuoteMark,Symbol),")")))
 
 # Function quote
 
@@ -14,7 +14,7 @@ Program(Quoted(QuoteMark,List("(",Symbol,Symbol,")")),
 
 ==>
 
-Program(List("(",Symbol,Quoted(QuoteMark,Symbol),Symbol,")"))
+Program(List("(",Callee,Quoted(QuoteMark,Symbol),Symbol,")"))
 
 # Brackets and braces are parentheses
 
@@ -22,7 +22,7 @@ Program(List("(",Symbol,Quoted(QuoteMark,Symbol),Symbol,")"))
 
 ==>
 
-Program(List("(",SpecialForm,List("(",Brackets("[",Symbol,Number,"]"),")"),Braces("{",Symbol,"}"),")"))
+Program(List("(",Binder,Bindings("(",BoundList("[",Symbol,Number,"]"),")"),Braces("{",Symbol,"}"),")"))
 
 # A dotted pair
 
@@ -30,7 +30,7 @@ Program(List("(",SpecialForm,List("(",Brackets("[",Symbol,Number,"]"),")"),Brace
 
 ==>
 
-Program(Quoted(QuoteMark,List("(",Symbol,Dot,Symbol,")")))
+Program(Quoted(QuoteMark,List("(",Callee,Dot,Symbol,")")))
 
 # Three dots is an ordinary symbol
 
@@ -38,7 +38,7 @@ Program(Quoted(QuoteMark,List("(",Symbol,Dot,Symbol,")")))
 
 ==>
 
-Program(List("(",SpecialForm,List("(",")"),List("(",List("(",Symbol,Symbol,Symbol,")"),Symbol,")"),")"))
+Program(List("(",SpecialForm,List("(",")"),List("(",List("(",Callee,Symbol,Symbol,")"),Symbol,")"),")"))
 
 # Booleans, characters and vectors
 
@@ -46,7 +46,7 @@ Program(List("(",SpecialForm,List("(",")"),List("(",List("(",Symbol,Symbol,Symbo
 
 ==>
 
-Program(List("(",Symbol,Boolean,Boolean,Char,Char,Char,Vector(VectorOpen,Number,Number,")"),")"))
+Program(List("(",Callee,Boolean,Boolean,Char,Char,Char,Vector(VectorOpen,Number,Number,")"),")"))
 
 # Keywords in both spellings
 
@@ -54,7 +54,7 @@ Program(List("(",Symbol,Boolean,Boolean,Char,Char,Char,Vector(VectorOpen,Number,
 
 ==>
 
-Program(List("(",Symbol,Keyword,Symbol,Keyword,Symbol,")"))
+Program(List("(",Callee,Keyword,Symbol,Keyword,Symbol,")"))
 
 # A Racket language line
 
@@ -87,7 +87,7 @@ Program(List("(",Number,Symbol,Symbol,")"))
 
 ==>
 
-Program(List("(",Symbol,Symbol,DatumComment(DatumCommentMark,Symbol),Symbol,")"))
+Program(List("(",Callee,Symbol,DatumComment(DatumCommentMark,Symbol),Symbol,")"))
 
 # A reader conditional guards a form
 
@@ -103,7 +103,7 @@ Program(ReaderConditional(ReaderCondMark,Symbol,List("(",SpecialForm,Keyword,")"
 
 ==>
 
-Program(List("(",SpecialForm,Symbol,List("(",")"),Number,")"))
+Program(List("(",Binder,Definition,Bindings("(",")"),Number,")"))
 
 # A cons bar is not a pipe symbol
 
@@ -111,4 +111,25 @@ Program(List("(",SpecialForm,Symbol,List("(",")"),Number,")"))
 
 ==>
 
-Program(List("(",Symbol,Brackets("[",Symbol,Symbol,Symbol,"]"),Brackets("[",Symbol,Symbol,Symbol,"]"),")"))
+Program(List("(",Callee,Brackets("[",Symbol,Symbol,Symbol,"]"),Brackets("[",Symbol,Symbol,Symbol,"]"),")"))
+
+# The head of a list is a callee
+
+(display x)
+((lambda (x) x) 1)
+(let ([x 1]) x)
+
+==>
+
+Program(
+  List("(",Callee,Symbol,")"),
+  List("(",List("(",Binder,Bindings("(",Symbol,")"),Symbol,")"),Number,")"),
+  List("(",Binder,Bindings("(",BoundList("[",Symbol,Number,"]"),")"),Symbol,")"))
+
+# An empty list has no head
+
+()
+
+==>
+
+Program(List("(",")"))

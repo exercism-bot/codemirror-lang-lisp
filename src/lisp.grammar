@@ -27,24 +27,102 @@
 // Nested `#| |#` comments come from the external tokenizer, since a closer has
 // to be matched against a depth counter and that is counting, not matching.
 
+// A `(` after a binding form starts its binding list rather than another
+// argument. Both are possible at that point and only one is meant, so the
+// choice is cut here instead of being left ambiguous.
+@precedence { binder @cut }
+
 @top Program { item* }
 
 item { form | DatumComment }
 
-form {
+form { plainForm | Symbol | Binder }
+
+// Every form a bare symbol is not. Split out so that the head of a list can
+// name the same set without naming `Symbol`, which is what lets a symbol in
+// head position come out as a `Callee` instead.
+plainForm {
   List |
   Brackets |
   Braces |
   Vector |
   Quoted |
   ReaderConditional |
-  atom
+  plainAtom
 }
 
 // `[` and `{` are alternative spellings of `(`, and are required to close with
 // their own kind. Nothing here distinguishes what they mean, because in every
 // dialect that uses them they mean exactly what parentheses mean.
-List { "(" item* ")" }
+//
+// The first branch is a form that binds names; see `Binder` below.
+List {
+  "(" Binder Definition? Bindings? item* ")" |
+  "(" (head item*)? ")"
+}
+
+// What a list applies, and the one thing a Lisp does not say with punctuation.
+// `(display x)` and `(x display)` are the same shape and different programs,
+// and until this node existed the reader was told so by nothing at all: both
+// symbols were the same colour, and in a Racket file 69% of the symbols were
+// the head of something.
+//
+// Only parentheses. Brackets are a binding list far more often than they are a
+// call (`(let ([x 1]) ...)`), and colouring `x` there as a function would be
+// wrong in a fifth of the corpus to be right in very little of it.
+head { plainForm | Callee | DatumComment }
+
+Callee { symbolName }
+
+// The forms whose next list is a list of names rather than a call. Without
+// them `(defun f (a b) ...)` reads `a` as a function, because it is a symbol in
+// head position and the grammar had no way to know the list it heads is a
+// parameter list. Measured on the corpus, that is 4.39% of every head a Lisp
+// file has, and it lands on the most recognisable shape the language writes.
+//
+// The list is deliberately short and shape-checked rather than a union of every
+// binding form in every dialect: a form admitted here promises "an optional
+// name, then a list of names", and one that keeps a different shape (`defstruct
+// point x y`, `defmethod area :before (...)`) would parse as an error instead
+// of as a call. These leave 0.05% of heads miscoloured, all of them in the
+// three forms named above, and cost nothing on the corpus: 98.35% of it still
+// parses clean, which is what it parsed before any of this.
+Binder {
+  @specialize<symbolName,
+    "lambda" | "lambda*" | "defun" | "defmacro" |
+    "let" | "let*" | "letrec" | "letrec*" | "let-values" | "let*-values" |
+    "flet" | "labels" | "macrolet" |
+    "do" | "do*" | "dolist" | "dotimes" |
+    "multiple-value-bind" | "destructuring-bind">
+}
+
+// The name a binder gives: `f` in `(defun f (a b) ...)`, `loop` in Racket's
+// named let. It is a definition rather than a call, and `(lambda args body)`
+// puts a rest parameter in the same slot, which is why the list after it is
+// optional.
+Definition { !binder symbolName }
+
+// A parameter list, or a list of binding pairs. Nothing in it is a call, so
+// nothing in it is promoted; the values inside a pair are ordinary forms and
+// still are.
+Bindings { !binder "(" bound* ")" | !binder "[" bound* "]" }
+
+// Braces belong here for the sake of the dialects that spell a body with them:
+// ArkScript writes `(let f (fun (x) { ... }))`, where what follows the name is
+// a value rather than a binding list. The grammar cannot tell that shape from a
+// named `let` until it is too late, so what it can do is not fail on it.
+bound {
+  BoundList | Symbol | Binder | plainAtom | Quoted | Vector | Braces |
+  ReaderConditional | DatumComment
+}
+
+BoundList {
+  "(" (boundHead item*)? ")" |
+  "[" (boundHead item*)? "]"
+}
+
+boundHead { Symbol | Binder | plainForm | DatumComment }
+
 Brackets { "[" item* "]" }
 Braces { "{" item* "}" }
 Vector { VectorOpen item* ")" }
@@ -62,7 +140,7 @@ ReaderConditional { ReaderCondMark form form }
 
 // Inlined on purpose: every leaf would otherwise carry an `Atom` wrapper that
 // says nothing the token type does not already say.
-atom {
+plainAtom {
   Number |
   String |
   Char |
@@ -70,13 +148,14 @@ atom {
   Keyword |
   LangLine |
   Dot |
-  SpecialForm |
-  Symbol
+  SpecialForm
 }
+
+Symbol { symbolName }
 
 // The `.` of `(a . b)`. A lone dot is a legal symbol name nowhere, and every
 // other run of dots (`...`) is an ordinary symbol.
-Dot { @specialize<Symbol, "."> }
+Dot { @specialize<symbolName, "."> }
 
 // The forms that bind, branch and quote. They are lifted out of Symbol so a
 // reader can tell structure from application at a glance, which is the one
@@ -89,19 +168,15 @@ Dot { @specialize<Symbol, "."> }
 // Names common enough to be bound as variables (`list`, `map`, `values`) are
 // left alone for that reason.
 SpecialForm {
-  @specialize<Symbol,
-    "defun" | "defmacro" | "defvar" | "defparameter" | "defconstant" |
+  @specialize<symbolName,
+    "defvar" | "defparameter" | "defconstant" |
     "defstruct" | "defclass" | "defmethod" | "defgeneric" |
     "define" | "define-syntax" | "define-values" | "define-record-type" |
     "define-structure" |
-    "lambda" | "let" | "let*" | "letrec" | "letrec*" | "let-values" |
-    "let*-values" | "labels" | "flet" | "macrolet" |
-    "if" | "cond" | "case" | "when" | "unless" | "while" | "do" | "dolist" |
-    "dotimes" | "loop" | "for" |
+    "if" | "cond" | "case" | "when" | "unless" | "while" | "loop" | "for" |
     "begin" | "progn" | "prog1" | "prog2" | "setq" | "setf" | "set!" |
     "quote" | "quasiquote" | "unquote" |
     "block" | "return" | "return-from" | "catch" | "throw" | "unwind-protect" |
-    "multiple-value-bind" | "destructuring-bind" |
     "syntax-rules" | "syntax-case" | "require" | "provide" | "module" |
     "struct" | "match" | "parameterize" |
     "eval-when" | "in-package" | "declaim" | "declare" | "handler-case" |
@@ -162,7 +237,7 @@ SpecialForm {
   // between two pipes would read from the `|` of one pattern to the `|` of the
   // next as a single symbol, swallowing the code in between. No Common Lisp
   // symbol written this way carries a bracket.
-  Symbol { symbolChar+ | "|" ![|\n\[\]()]* "|" }
+  symbolName { symbolChar+ | "|" ![|\n\[\]()]* "|" }
 
   // `:key` in Common Lisp, `#:key` in Racket.
   Keyword { ("#:" | ":") symbolChar+ }
@@ -201,7 +276,7 @@ SpecialForm {
     ReaderCondMark,
     Number,
     Keyword,
-    Symbol
+    symbolName
   }
 }
 

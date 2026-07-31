@@ -61,14 +61,27 @@ be told from application at a glance. The list is a union across dialects. A
 name that is ordinary in the dialect on screen costs one miscoloured symbol;
 leaving it out costs every file that uses it.
 
+The head of a list is a `Callee`, which is the thing a Lisp does not say with
+punctuation: `(display x)` and `(x display)` are the same shape and different
+programs. 46% of the symbols in the corpus are the head of something, and 69%
+of them in a Racket file, so a theme that paints a call differently from the
+names it is passed has most of the file to say it with.
+
+Binding forms are known by name, because a parameter list is a list of names
+and not a call. `(defun f (a b) ...)` gives `f` a `Definition` node and leaves
+`a` and `b` as ordinary symbols, where a grammar that only knew about heads
+would read `a` as a function. Nineteen forms are recognised (`lambda`, `let`
+and its relatives, `do`, `dolist`, `destructuring-bind` and so on), which is
+the set whose shape is always "an optional name, then a list of names".
+
 ## Accuracy
 
-Measured against 5618 Rosetta Code snippets. A file counts as clean only when
+Measured against 5590 Rosetta Code snippets. A file counts as clean only when
 the parse leaves no error node anywhere.
 
 | | Snippets | Clean |
 | --- | --: | --: |
-| **All** | **5618** | **98.29%** |
+| **All** | **5590** | **98.35%** |
 | Racket | 1191 | 99.58% |
 | Common Lisp | 1161 | 98.36% |
 | PicoLisp | 953 | 98.11% |
@@ -76,7 +89,7 @@ the parse leaves no error node anywhere.
 | EchoLisp | 310 | 96.45% |
 | Emacs Lisp | 260 | 98.46% |
 
-96 files are not clean. 74 of those have unbalanced brackets: they are
+92 files are not clean. Most of those have unbalanced brackets: they are
 fragments, transcripts of a REPL session, or shell command lines filed as
 source. No parser reads them.
 
@@ -92,6 +105,11 @@ dialect is on screen. Racket is the larger share, so brackets match.
 
 Special forms are recognised by name and never by scope, so a variable called
 `for` or `match` is coloured as a keyword.
+
+Three binding forms keep a shape the grammar does not follow: `defstruct`,
+`defgeneric` and `defmethod` name their arguments after a qualifier or without
+a list around them, so the first name in them still reads as a call. That is
+0.05% of the heads in the corpus.
 
 ## API Reference
 

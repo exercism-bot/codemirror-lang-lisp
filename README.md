@@ -94,8 +94,8 @@ fragments, transcripts of a REPL session, or shell command lines filed as
 source. No parser reads them.
 
 `npm run corpus -- path/to/files` runs that measurement over your own
-directory. No corpus ships here. Rosetta Code is CC BY-SA and cannot be
-redistributed under this licence.
+directory. No corpus ships here. Rosetta Code is under the GNU Free
+Documentation License 1.2 and cannot be redistributed under this one.
 
 ## Known limits
 

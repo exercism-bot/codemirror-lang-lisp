@@ -95,7 +95,11 @@ Binder {
     "lambda" | "lambda*" | "defun" | "defmacro" | "defgeneric" | "defmethod" |
     "let" | "let*" | "letrec" | "letrec*" | "let-values" | "let*-values" |
     "do" | "do*" | "with-slots" |
-    "multiple-value-bind" | "destructuring-bind">
+    "multiple-value-bind" | "destructuring-bind" |
+    "defsubst" | "named-let" | "if-let" | "if-let*" | "when-let" | "when-let*" |
+    "and-let*" | "pcase-let" | "pcase-let*" |
+    "cl-defun" | "cl-defmacro" | "cl-defsubst" | "cl-defgeneric" | "cl-defmethod" |
+    "cl-multiple-value-bind" | "cl-destructuring-bind" | "seq-let">
 }
 
 // Forms whose next list starts with one name and goes on with ordinary forms:
@@ -105,14 +109,18 @@ IterationBinder {
   @specialize<symbolName,
     "dolist" | "dotimes" | "do-symbols" | "do-external-symbols" | "do-all-symbols" |
     "with-open-file" | "with-open-stream" | "with-input-from-string" |
-    "with-output-to-string" | "with-hash-table-iterator" | "with-package-iterator">
+    "with-output-to-string" | "with-hash-table-iterator" | "with-package-iterator" |
+    "cl-dolist" | "cl-dotimes" | "seq-doseq">
 }
 
 IterationBindings { !binder "(" LocalName item* ")" }
 
 // Forms that bind local functions: `(flet ((twice (x) (* 2 x))) ...)`. Each
 // binding is a name, a parameter list and a body.
-FunctionBinder { @specialize<symbolName, "flet" | "labels" | "macrolet"> }
+FunctionBinder {
+  @specialize<symbolName,
+    "flet" | "labels" | "macrolet" | "cl-flet" | "cl-flet*" | "cl-labels" | "cl-macrolet">
+}
 
 FunctionBindings { !binder "(" (FunctionBinding | DatumComment)* ")" }
 
@@ -125,7 +133,9 @@ FunctionBinding { "(" LocalName Bindings? item* ")" }
 Definer {
   @specialize<symbolName,
     "defvar" | "defparameter" | "defconstant" | "defstruct" | "defclass" |
-    "deftype" | "define-condition" | "defsetf" | "define-modify-macro">
+    "deftype" | "define-condition" | "defsetf" | "define-modify-macro" |
+    "defconst" | "defcustom" | "defvar-local" | "defgroup" | "defface" |
+    "cl-defstruct" | "define-minor-mode" | "define-derived-mode">
 }
 
 // A method qualifier, `:before` in `(defmethod area :before ((s square)) ...)`.
@@ -226,12 +236,26 @@ SpecialForm {
     "syntax-rules" | "syntax-case" | "require" | "provide" | "module" |
     "struct" | "match" | "parameterize" |
     "eval-when" | "in-package" | "declaim" | "declare" | "handler-case" |
-    "delay" | "force">
+    "delay" | "force" |
+    "pcase" | "pcase-exhaustive" | "cl-case" | "cl-ecase" | "cl-typecase" |
+    "cl-etypecase" | "cl-loop" | "cl-block" | "cl-return" | "cl-return-from" |
+    "condition-case" | "save-excursion" | "save-restriction" | "save-match-data" |
+    "with-temp-buffer" | "with-current-buffer" | "interactive">
 }
 
 @skip { space | Comment }
 
 @external tokens comments from "./tokens.js" { Comment }
+
+// Numbers, booleans and Emacs Lisp's `?a` characters come from `tokens.ts`.
+// Each of them is also the start of a longer symbol: `1+` is a function,
+// `#topic` a symbol and `?abc` a symbol. Lezer's token precedence picks the
+// higher token even when a lower one matches more text, so in `@tokens` the
+// `1` of `1+` would come out as a number. The tokenizer reads the whole run of
+// symbol characters first and only then decides what it is.
+@external tokens atoms from "./tokens.js" { Number, Boolean, questionChar }
+
+Char { hashChar | questionChar }
 
 @tokens {
   space { $[ \t\r\n\f]+ }
@@ -253,13 +277,10 @@ SpecialForm {
   // what they build and not in how they are read, so one opener covers them.
   VectorOpen { "#" ($[0-9]* $[aA] | $[sS])? "(" }
 
-  // `#t` and `#f`, and Racket's longer `#true` and `#false`.
-  Boolean { "#" ($[tT] "rue"? | $[fF] "alse"?) }
-
   // `#\a`, and named characters like `#\space` and `#\newline`. The single
   // character branch has to allow the delimiters, since `#\(` and `#\;` are
   // how those characters are written.
-  Char { "#\\" ($[a-zA-Z0-9]+ | ![\n]) }
+  hashChar { "#\\" ($[a-zA-Z0-9]+ | ![\n]) }
 
   // A string may contain newlines, and this is not a detail. Every Common Lisp
   // definition is entitled to a docstring, most of them wrap, and a token that
@@ -288,39 +309,18 @@ SpecialForm {
   // `:key` in Common Lisp, `#:key` in Racket.
   Keyword { ("#:" | ":") symbolChar+ }
 
-  digits { $[0-9]+ }
-  exponent { $[eEdDsSfFlL] $[+\-]? digits }
-
-  // Integers, ratios, decimals, and the radix and exactness prefixes. A
-  // trailing `+` or `-` is deliberately not part of a number: `1+` is a
-  // function in Common Lisp, and longest-match hands it to Symbol.
-  Number {
-    $[+\-]? (
-      digits ("/" digits)? exponent? |
-      digits "." $[0-9]* exponent? |
-      "." digits exponent?
-    ) |
-    "#" $[xX] $[+\-]? $[0-9a-fA-F]+ |
-    "#" $[bB] $[+\-]? $[01]+ |
-    "#" $[oO] $[+\-]? $[0-7]+ |
-    "#" $[dD] $[+\-]? digits |
-    "#" $[eEiI] $[+\-]? digits ("." $[0-9]*)? exponent?
-  }
-
   "(" ")" "[" "]" "{" "}"
 
   // Every one of these can also be read as the start of a symbol, since `#`
-  // and `:` are both symbol characters. Longest match settles most of it
-  // (`#topic` is a symbol, `#t` is a boolean); this settles the ties.
+  // and `:` are both symbol characters. A token listed here wins over the
+  // ones after it even when they would match more text.
   @precedence {
     LangLine,
     DatumCommentMark,
-    Char,
-    Boolean,
+    hashChar,
     VectorOpen,
     QuoteMark,
     ReaderCondMark,
-    Number,
     Keyword,
     symbolName
   }

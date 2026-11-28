@@ -1,0 +1,84 @@
+# Characters
+
+(list ?a ?\s ?\( ?\) ?{ ?\C-a ?\")
+
+==>
+
+Program(List("(",Callee,Char,Char,Char,Char,Char,Char,Char,")"))
+
+# A question mark that starts a longer name is a symbol
+
+(list ?abc even? (? x) (f ?))
+
+==>
+
+Program(List("(",Callee,Symbol,Symbol,List("(",Callee,Symbol,")"),List("(",Callee,Symbol,")"),")"))
+
+# Function quote, backquote and vectors
+
+(mapcar #'upcase `(a ,b ,@cs))
+[1 2 "three"]
+
+==>
+
+Program(List("(",Callee,Quoted(QuoteMark,Symbol),Quoted(QuoteMark,List("(",Callee,Quoted(QuoteMark,Symbol),Quoted(QuoteMark,Symbol),")")),")"),Brackets("[",Number,Number,String,"]"))
+
+# cl-defun and cl-defmethod bind their parameters
+
+(cl-defun area (w &key (h 1)) (* w h))
+(cl-defmethod size ((s square)) (square-side s))
+
+==>
+
+Program(List("(",Binder,Definition,Bindings("(",LocalName,LambdaKeyword,BoundList("(",LocalName,Number,")"),")"),List("(",Callee,Symbol,Symbol,")"),")"),List("(",Binder,Definition,Bindings("(",BoundList("(",LocalName,Symbol,")"),")"),List("(",Callee,Symbol,")"),")"))
+
+# defconst and defcustom define names
+
+(defconst max-size 10 "The largest size.")
+(defcustom greeting "hi" "The greeting." :type 'string)
+
+==>
+
+Program(List("(",Definer,Definition,Number,String,")"),List("(",Definer,Definition,String,String,Keyword,Quoted(QuoteMark,Symbol),")"))
+
+# cl-labels binds local functions
+
+(cl-labels ((walk (n) (if (zerop n) 0 (walk (1- n))))) (walk 3))
+
+==>
+
+Program(List("(",FunctionBinder,FunctionBindings("(",FunctionBinding("(",LocalName,Bindings("(",LocalName,")"),List("(",SpecialForm,List("(",Callee,Symbol,")"),Number,List("(",Callee,List("(",Callee,Symbol,")"),")"),")"),")"),")"),List("(",Callee,Number,")"),")"))
+
+# when-let* and seq-let bind names
+
+(when-let* ((x (car xs))) x)
+(seq-let (a b) pair (+ a b))
+
+==>
+
+Program(List("(",Binder,Bindings("(",BoundList("(",LocalName,List("(",Callee,Symbol,")"),")"),")"),Symbol,")"),List("(",Binder,Bindings("(",LocalName,LocalName,")"),Symbol,List("(",Callee,Symbol,Symbol,")"),")"))
+
+# cl-loop and pcase are special forms
+
+(cl-loop for x in xs collect (pcase x (1 'one) (_ 'other)))
+
+==>
+
+Program(List("(",SpecialForm,SpecialForm,Symbol,Symbol,Symbol,Symbol,List("(",SpecialForm,Symbol,List("(",Number,Quoted(QuoteMark,Symbol),")"),List("(",Callee,Quoted(QuoteMark,Symbol),")"),")"),")"))
+
+# The increment functions are symbols
+
+(1+ (1- n))
+
+==>
+
+Program(List("(",Callee,List("(",Callee,Symbol,")"),")"))
+
+# condition-case is a special form
+
+(condition-case err (/ 1 0) (arith-error (message "%s" err)))
+
+==>
+
+Program(List("(",SpecialForm,Symbol,List("(",Callee,Number,Number,")"),List("(",Callee,List("(",Callee,String,Symbol,")"),")"),")"))
+

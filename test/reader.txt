@@ -76,10 +76,11 @@ Program(List("(",Number,Number,Number,Number,Number,Number,Number,Number,")"))
 # A trailing sign belongs to the symbol
 
 (1+ x)
+(f #topic)
 
 ==>
 
-Program(List("(",Number,Symbol,Symbol,")"))
+Program(List("(",Callee,Symbol,")"),List("(",Callee,Symbol,")"))
 
 # A datum comment removes the next form
 

@@ -1,7 +1,7 @@
 import {ExternalTokenizer, InputStream} from "@lezer/lr"
-import {Comment} from "./parser.terms.js"
+import {Comment, Number as NumberTerm, Boolean as BooleanTerm, questionChar} from "./parser.terms.js"
 
-const semicolon = 59, hash = 35, pipe = 124, newline = 10
+const semicolon = 59, hash = 35, pipe = 124, newline = 10, question = 63, backslash = 92
 
 // Both comment forms come from here, and they come from the same tokenizer for
 // the reason Lua's do: `#|` has to be recognised before `#` can be read as the
@@ -45,4 +45,67 @@ export const comments = new ExternalTokenizer((input: InputStream) => {
     input.advance()
   }
   input.acceptToken(Comment)
+})
+
+// The characters that end a symbol, as `symbolChar` in the grammar says.
+function endsSymbol(ch: number) {
+  return ch < 0 || " \t\r\n\f()[]{}\"';`,".includes(String.fromCharCode(ch))
+}
+
+// After a bare `?` these are not read as a character, because `?` is an
+// ordinary symbol in other dialects and `(list ?)` must still close its list.
+// Emacs Lisp style escapes them anyway (`?\(`). Braces are allowed, since
+// Emacs Lisp code writes `?{` bare.
+function refusedAfterQuestion(ch: number) {
+  return " \t\r\n\f()[]\";".includes(String.fromCharCode(ch))
+}
+
+// Integers, ratios, decimals, and the radix and exactness prefixes. `1+` is
+// not a number, because the whole run of symbol characters has to match.
+const exponent = "(?:[eEdDsSfFlL][+-]?\\d+)?"
+const numberPattern = new RegExp(
+  `^(?:[+-]?(?:\\d+(?:/\\d+)?${exponent}|\\d+\\.\\d*${exponent}|\\.\\d+${exponent})` +
+  `|#[xX][+-]?[0-9a-fA-F]+|#[bB][+-]?[01]+|#[oO][+-]?[0-7]+|#[dD][+-]?\\d+` +
+  `|#[eEiI][+-]?\\d+(?:\\.\\d*)?${exponent})$`)
+
+// `#t` and `#f`, and Racket's longer `#true` and `#false`.
+const booleanPattern = /^#(?:[tT](?:rue)?|[fF](?:alse)?)$/
+
+// Reads an Emacs Lisp character after its `?`: `?a`, `?\s`, `?\(`, `?\C-a`
+// and `?\^M`. Returns the length after the `?`, or -1 when there is none.
+function characterLength(input: InputStream): number {
+  let i = 1
+  const next = () => {
+    const ch = input.peek(i)
+    // A character outside the Basic Multilingual Plane takes two code units.
+    i += ch >= 0xd800 && ch < 0xdc00 ? 2 : 1
+  }
+  const first = input.peek(i)
+  if (first < 0 || refusedAfterQuestion(first)) return -1
+  if (first != backslash) {
+    next()
+  } else {
+    // An escape, then the rest of a name such as `?\C-a` or `?\M-\C-x`.
+    do {
+      if (input.peek(i) == backslash) {
+        i++
+        if (input.peek(i) < 0 || input.peek(i) == newline) return -1
+      }
+      next()
+    } while (!endsSymbol(input.peek(i)))
+  }
+  return endsSymbol(input.peek(i)) ? i : -1
+}
+
+export const atoms = new ExternalTokenizer((input: InputStream) => {
+  if (input.next == question) {
+    const length = characterLength(input)
+    if (length > 0) input.acceptToken(questionChar, length)
+    return
+  }
+  let word = ""
+  for (let i = 0; !endsSymbol(input.peek(i)) && word.length < 64; i++) word += String.fromCharCode(input.peek(i))
+  if (!word || word.length >= 64) return
+  if (numberPattern.test(word)) input.acceptToken(NumberTerm, word.length)
+  else if (booleanPattern.test(word)) input.acceptToken(BooleanTerm, word.length)
 })

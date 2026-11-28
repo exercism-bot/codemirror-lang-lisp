@@ -50,7 +50,23 @@ export const definitionTypes: Record<string, {type: string, detail?: string}> = 
   deftype: {type: "type"},
   "define-condition": {type: "class", detail: "condition"},
   defsetf: {type: "function"},
-  "define-modify-macro": {type: "function", detail: "macro"}
+  "define-modify-macro": {type: "function", detail: "macro"},
+  // Emacs Lisp
+  defsubst: {type: "function"},
+  "cl-defun": {type: "function"},
+  "cl-defsubst": {type: "function"},
+  "cl-defmacro": {type: "function", detail: "macro"},
+  "cl-defgeneric": {type: "function", detail: "generic function"},
+  "cl-defmethod": {type: "function", detail: "method"},
+  "named-let": {type: "function", detail: "named let"},
+  defconst: {type: "constant"},
+  defcustom: {type: "variable", detail: "user option"},
+  "defvar-local": {type: "variable"},
+  defgroup: {type: "constant", detail: "custom group"},
+  defface: {type: "constant", detail: "face"},
+  "cl-defstruct": {type: "class", detail: "structure"},
+  "define-minor-mode": {type: "function", detail: "minor mode"},
+  "define-derived-mode": {type: "function", detail: "major mode"}
 }
 
 const bindingLists = new Set(["Bindings", "IterationBindings", "FunctionBindings"])

@@ -1,12 +1,13 @@
-# @exercism/codemirror-lang-common-lisp [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-common-lisp.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-common-lisp)
+# @exercism/codemirror-lang-lisp [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-lisp.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-lisp)
 
 ## This fork
 
 This is Exercism's fork of
 [`@codincod/codemirror-lang-lisp`](https://codeberg.org/reeven/codemirror-lang-lisp)
 by CodinCod, released under the MIT license. Exercism uses it in the Common
-Lisp editor on [exercism.org](https://exercism.org). Our changes live on the
-`exercism` branch, and are published as `@exercism/codemirror-lang-common-lisp`.
+Lisp and Emacs Lisp editors on [exercism.org](https://exercism.org). Our
+changes live on the `exercism` branch, and are published as
+`@exercism/codemirror-lang-lisp`.
 
 The grammar still serves every Lisp. The fork adds these nodes to it:
 
@@ -23,12 +24,19 @@ The grammar still serves every Lisp. The fork adds these nodes to it:
 - `LambdaKeyword` for `&optional`, `&key`, `&rest` and the other markers in a
   parameter list.
 
+Each of these also knows the Emacs Lisp forms of the same shape, such as
+`cl-defun`, `defsubst`, `when-let*`, `seq-let`, `cl-dolist`, `cl-labels`,
+`defconst` and `defcustom`. The grammar reads Emacs Lisp characters (`?a`,
+`?\s`, `?\(`, `?\C-a`). Numbers and booleans come from the external
+tokenizer, which reads the whole symbol first, so `1+`, `1-` and `#topic` are
+symbols.
+
 `defgeneric` and `defmethod` are binders now, and a method qualifier such as
 `:before` may sit between the name and the parameter list. A form's body
 indents from its own open bracket, so a form that starts partway along a line
 indents correctly.
 
-The package has two entry points:
+The package has one entry point for each dialect, on top of the shared one:
 
 - `lisp()` is the shared Lisp support. Its completion offers the special forms
   and the names declared in the file. Other dialects can build on it.
@@ -45,12 +53,46 @@ The package has two entry points:
     the functions written by `defstruct` (`make-point`, `point-x`, ...), the
     accessors named in `defclass` slots, and the variables bound by `loop`.
 
+- `emacsLisp()` adds completion for Emacs Lisp:
+  - The built-in special forms, macros and functions: the C primitives for
+    lists, sequences, strings, numbers, characters, hash tables, symbols,
+    buffers and evaluation, and the libraries `subr`, `subr-x`, `seq`, `map`,
+    `pcase`, `cl-lib`, `cl-generic`, `custom` and `ert`.
+  - Snippets for `defun`, `defmacro`, `cl-defun`, `defvar`, `defconst`,
+    `defcustom`, `lambda`, `let`, `let*`, `if-let*`, `when-let*`, `cl-flet`,
+    `cl-labels`, `if`, `when`, `unless`, `cond`, `pcase`, `cl-case`, `while`,
+    `dolist`, `dotimes`, `cl-loop`, `cl-defstruct`, `condition-case`,
+    `with-temp-buffer`, `ert-deftest`, `provide` and `require`.
+  - The names declared in the file, as for Common Lisp. It also offers the
+    functions written by `cl-defstruct`, functions named by `defalias`, the
+    variables bound by `cl-loop` and the error variable of `condition-case`.
+
 Nothing is offered inside strings, comments, characters or keywords, or while
 a new name is being typed.
 
 `src/common-lisp-symbols.ts` lists the standard symbols. SBCL produced it by
 listing the external symbols of the `COMMON-LISP` package (see the comment at
-the top of the file).
+the top of the file). Emacs 30.1 wrote `src/emacs-lisp-symbols.ts` with
+`scripts/emacs-lisp-symbols.el`, which says how to run it.
+
+### Adding a dialect
+
+Each dialect has two files: `src/<dialect>.ts` for its completion and entry
+point, and `src/<dialect>-symbols.ts` for its built-in names. The helpers in
+`src/dialect.ts` do most of the work:
+
+- `builtinSource` turns the built-in names and the snippets into a completion
+  source.
+- `localsSource` completes the names declared in the file. A dialect can add
+  the names its own forms define, using `eachForm` and helpers such as
+  `structureNames` and `loopNames`.
+- `dialectSupport` wraps the sources in a `LanguageSupport`.
+
+When a dialect has binding forms the grammar doesn't know yet, add their names
+to `Binder`, `IterationBinder`, `FunctionBinder` or `Definer` in
+`src/lisp.grammar`, and their completion types to `definitionTypes` in
+`src/locals.ts`. Then export the entry point from `src/index.ts`, and check
+that every other dialect still parses its golden solutions.
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/CHANGELOG.md) ]
 
@@ -76,7 +118,7 @@ This code is released under an
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {commonLisp} from "@exercism/codemirror-lang-common-lisp"
+import {commonLisp} from "@exercism/codemirror-lang-lisp"
 
 const view = new EditorView({
   parent: document.body,
@@ -162,6 +204,10 @@ When `defstruct` has options, as in `(defstruct (point (:conc-name p-)) x
 y)`, its name stays inside the options list and reads as a call. Completion
 still finds it.
 
+In Emacs Lisp, a bare `?(`, `?)`, `?[`, `?]`, `?"` or `?;` is not read as a
+character, because `?` is an ordinary symbol in other dialects. Emacs Lisp
+style escapes them anyway, as `?\(`.
+
 The `loop` macro's clauses are ordinary symbols to the grammar. Completion
 finds the variables bound by `for`, `as` and `with` from the text.
 
@@ -194,6 +240,15 @@ Common Lisp language support: the shared grammar with Common Lisp completion.
 The Common Lisp completion sources: `commonLispBuiltins` for the standard
 symbols and snippets, and `commonLispLocals` for the names declared in the
 file.
+
+**`emacsLisp`**`() → LanguageSupport`
+
+Emacs Lisp language support: the shared grammar with Emacs Lisp completion.
+
+**`emacsLispCompletion`**`: readonly CompletionSource[]`
+
+The Emacs Lisp completion sources: `emacsLispBuiltins` for the built-in names
+and snippets, and `emacsLispLocals` for the names declared in the file.
 
 **`parser`**`: LRParser`
 

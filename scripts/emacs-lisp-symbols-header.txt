@@ -1,0 +1,6 @@
+The built-in Emacs Lisp special forms, macros and functions offered by
+completion: the C primitives for lists, sequences, strings, numbers,
+characters, hash tables, symbols, buffers and evaluation, and the Lisp
+libraries `subr`, `subr-x`, `seq`, `map`, `pcase`, `cl-lib`, `cl-generic`,
+`custom` and `ert`. Emacs 30.1 wrote this file with
+`scripts/emacs-lisp-symbols.el`, which says how to run it.

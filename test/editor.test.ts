@@ -105,3 +105,16 @@ test("the bodies of dolist, flet and defstruct indent by one unit", () => {
 test("a form that starts partway along a line indents from its bracket", () => {
   assert.equal(indentAt("(print (let ((x 1))\n\n", 20), 9)
 })
+
+test("Emacs Lisp characters and the increment functions carry their tags", () => {
+  has("(list ?a)", "?a", "character")
+  has("(list ?\\()", "?\\(", "character")
+  has("(1+ x)", "1+", "variableName")
+  has("(cl-loop for x in xs)", "cl-loop", "keyword")
+  has("(defconst max 1)", "defconst", "keyword")
+})
+
+test("Emacs Lisp bodies indent by one unit", () => {
+  assert.equal(indentAt("(cl-defun f (x)\n\n", 16), 2)
+  assert.equal(indentAt("(when-let* ((x 1))\n\n", 19), 2)
+})

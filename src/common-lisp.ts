@@ -1,11 +1,11 @@
-import {syntaxTree, LanguageSupport} from "@codemirror/language"
-import {
-  Completion, CompletionContext, CompletionResult, CompletionSource, snippetCompletion
-} from "@codemirror/autocomplete"
+import {syntaxTree} from "@codemirror/language"
+import {Completion, CompletionSource} from "@codemirror/autocomplete"
 import {EditorState} from "@codemirror/state"
 import {SyntaxNode} from "@lezer/common"
-import {lispLanguage} from "./lisp"
-import {declaredNames, text, wordStart} from "./locals"
+import {text} from "./locals"
+import {
+  SnippetSpec, builtinSource, dialectSupport, eachForm, localsSource, loopNames, lower, structureNames
+} from "./dialect"
 import {specialOperators, macros, functions, variables, constants} from "./common-lisp-symbols"
 
 // Common Lisp support on top of the shared Lisp grammar: the standard symbols,
@@ -24,9 +24,9 @@ const builtinOptions: readonly Completion[] = [
   ...lambdaListKeywords.map(label => ({label, type: "keyword", detail: "lambda list"}))
 ]
 
-// Each snippet is written without its outer parentheses. After an open
-// parenthesis the snippet goes in as it is, and elsewhere it gets its own.
-const snippetSpecs: Array<[string, string, string]> = [
+// The `defpackage` snippet closes its own form and opens `in-package`, so the
+// closing parenthesis added after it closes `in-package`.
+const snippetSpecs: readonly SnippetSpec[] = [
   ["defun", "function", "defun ${name} (${params})\n\t${}"],
   ["defun", "function with docstring", "defun ${name} (${params})\n\t\"${docstring}\"\n\t${}"],
   ["defmacro", "macro", "defmacro ${name} (${params})\n\t`(${})"],
@@ -57,78 +57,9 @@ const snippetSpecs: Array<[string, string, string]> = [
   ["multiple-value-bind", "bind several values", "multiple-value-bind (${names}) ${form}\n\t${}"]
 ]
 
-// The `defpackage` snippet closes its own form and opens `in-package`, so the
-// closing parenthesis added after it closes `in-package`.
-const snippetsInParens = snippetSpecs.map(([label, detail, body]) =>
-  snippetCompletion(body, {label, detail, type: "keyword", boost: -1}))
-const snippetsWithParens = snippetSpecs.map(([label, detail, body]) =>
-  snippetCompletion("(" + body + ")", {label, detail, type: "keyword", boost: -1}))
-
-const symbolPattern = /^[^\s()\[\]{}"';`,#|]+$/
-
 /// Completes the standard Common Lisp symbols (special operators, macros,
 /// functions, variables and constants) and snippets for the common forms.
-export function commonLispBuiltins(context: CompletionContext): CompletionResult | null {
-  const from = wordStart(context)
-  if (from == null) return null
-  const afterParen = context.state.sliceDoc(from - 1, from) == "("
-  return {
-    from,
-    options: builtinOptions.concat(afterParen ? snippetsInParens : snippetsWithParens),
-    validFor: symbolPattern
-  }
-}
-
-function lower(state: EditorState, node: SyntaxNode | null) {
-  return node ? text(state, node).toLowerCase() : ""
-}
-
-// The parts of a list, without its brackets and comments.
-function partsOf(list: SyntaxNode): SyntaxNode[] {
-  const parts: SyntaxNode[] = []
-  for (let child = list.firstChild; child; child = child.nextSibling) {
-    if (!/^[()\[\]{}]$/.test(child.name) && child.name != "DatumComment") parts.push(child)
-  }
-  return parts
-}
-
-function symbolsIn(state: EditorState, node: SyntaxNode, out: string[]) {
-  if (node.name == "Symbol" || node.name == "Callee") out.push(text(state, node))
-  for (let child = node.firstChild; child; child = child.nextSibling) symbolsIn(state, child, out)
-}
-
-// The functions `defstruct` writes: `make-point`, `copy-point`, `point-p`
-// and an accessor for each slot, named with the `:conc-name` when one is given.
-function structureNames(state: EditorState, form: SyntaxNode, add: (o: Completion) => void) {
-  const parts = partsOf(form).slice(1)
-  if (!parts.length) return
-  let name = "", concName: string | null = null
-  const head = parts[0]
-  if (head.name == "Definition") {
-    name = text(state, head)
-  } else if (head.name == "List") {
-    const options = partsOf(head)
-    if (!options.length) return
-    name = text(state, options[0])
-    for (const option of options.slice(1)) {
-      if (option.name != "List") continue
-      const [key, value] = partsOf(option)
-      if (lower(state, key) != ":conc-name") continue
-      concName = !value || lower(state, value) == "nil" ? "" : text(state, value).replace(/^#?:/, "")
-    }
-  } else {
-    return
-  }
-  const prefix = concName ?? name + "-"
-  add({label: "make-" + name, type: "function", detail: "constructor"})
-  add({label: "copy-" + name, type: "function"})
-  add({label: name + "-p", type: "function"})
-  for (const slot of parts.slice(1)) {
-    const slotName = slot.name == "Symbol" ? slot : slot.name == "List" ? partsOf(slot)[0] : null
-    if (slotName && (slotName.name == "Symbol" || slotName.name == "Callee"))
-      add({label: prefix + text(state, slotName), type: "function", detail: "accessor"})
-  }
-}
+export const commonLispBuiltins: CompletionSource = builtinSource(builtinOptions, snippetSpecs)
 
 const accessorOptions = new Set([":accessor", ":reader", ":writer"])
 
@@ -145,47 +76,16 @@ function classNames(state: EditorState, form: SyntaxNode, add: (o: Completion) =
   })
 }
 
-const loopBinders = new Set(["for", "with", "as"])
-
-// The variables a `loop` binds with `for`, `as` and `with`, which are visible
-// in that loop.
-function loopNames(state: EditorState, form: SyntaxNode, pos: number, add: (o: Completion) => void) {
-  if (pos <= form.from || pos >= form.to) return
-  const parts = partsOf(form)
-  for (let i = 1; i < parts.length - 1; i++) {
-    if (!loopBinders.has(lower(state, parts[i]))) continue
-    const bound = parts[i + 1]
-    if (bound.from <= pos && bound.to >= pos) continue
-    const names: string[] = []
-    symbolsIn(state, bound, names)
-    for (const label of names) add({label, type: "variable", boost: 1})
-  }
-}
-
 /// Completes the names declared in the file that are in scope at the cursor.
 /// On top of the names the grammar marks, it offers the functions written by
 /// `defstruct`, the accessors named in `defclass`, and `loop` variables.
-export function commonLispLocals(context: CompletionContext): CompletionResult | null {
-  const from = wordStart(context)
-  if (from == null) return null
-  const {state, pos} = context
-  const seen = declaredNames(state, pos)
-  const add = (option: Completion) => {
-    if (symbolPattern.test(option.label) && !seen.has(option.label)) seen.set(option.label, option)
-  }
-  syntaxTree(state).iterate({
-    enter: ref => {
-      if (ref.name != "List") return
-      const head = ref.node.firstChild?.nextSibling ?? null
-      if (!head) return
-      const kind = lower(state, head)
-      if (head.name == "Definer" && kind == "defstruct") structureNames(state, ref.node, add)
-      else if (head.name == "Definer" && (kind == "defclass" || kind == "define-condition")) classNames(state, ref.node, add)
-      else if (head.name == "SpecialForm" && kind == "loop") loopNames(state, ref.node, pos, add)
-    }
+export const commonLispLocals: CompletionSource = localsSource((state, pos, add) => {
+  eachForm(state, (form, head, kind) => {
+    if (head.name == "Definer" && kind == "defstruct") structureNames(state, form, add)
+    else if (head.name == "Definer" && (kind == "defclass" || kind == "define-condition")) classNames(state, form, add)
+    else if (head.name == "SpecialForm" && kind == "loop") loopNames(state, form, pos, add)
   })
-  return {from, options: [...seen.values()], validFor: symbolPattern}
-}
+})
 
 /// Every Common Lisp completion source: the standard symbols, snippets, and
 /// the names declared in the file.
@@ -194,8 +94,5 @@ export const commonLispCompletion: readonly CompletionSource[] = [commonLispBuil
 /// Common Lisp language support: the shared Lisp grammar with completion for
 /// Common Lisp.
 export function commonLisp() {
-  return new LanguageSupport(
-    lispLanguage,
-    commonLispCompletion.map(source => lispLanguage.data.of({autocomplete: source}))
-  )
+  return dialectSupport(commonLispCompletion)
 }

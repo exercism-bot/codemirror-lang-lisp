@@ -1,4 +1,4 @@
-import {syntaxTree, LanguageSupport} from "@codemirror/language"
+import {syntaxTree, LanguageSupport, LRLanguage} from "@codemirror/language"
 import {
   Completion, CompletionContext, CompletionResult, CompletionSource, snippetCompletion
 } from "@codemirror/autocomplete"
@@ -54,11 +54,12 @@ export function localsSource(
 }
 
 /// Language support for a dialect: the shared grammar with the dialect's
-/// completion sources.
-export function dialectSupport(sources: readonly CompletionSource[]) {
+/// completion sources. A dialect that reads some forms differently, such as
+/// LFE, passes the language configured with its grammar dialect.
+export function dialectSupport(sources: readonly CompletionSource[], language: LRLanguage = lispLanguage) {
   return new LanguageSupport(
-    lispLanguage,
-    sources.map(source => lispLanguage.data.of({autocomplete: source}))
+    language,
+    sources.map(source => language.data.of({autocomplete: source}))
   )
 }
 

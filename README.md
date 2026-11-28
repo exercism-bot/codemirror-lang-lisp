@@ -5,7 +5,8 @@
 This is Exercism's fork of
 [`@codincod/codemirror-lang-lisp`](https://codeberg.org/reeven/codemirror-lang-lisp)
 by CodinCod, released under the MIT license. Exercism uses it in the Common
-Lisp and Emacs Lisp editors on [exercism.org](https://exercism.org). Our
+Lisp, Emacs Lisp and Lisp Flavoured Erlang (LFE) editors on
+[exercism.org](https://exercism.org). Our
 changes live on the `exercism` branch, and are published as
 `@exercism/codemirror-lang-lisp`.
 
@@ -30,6 +31,19 @@ Each of these also knows the Emacs Lisp forms of the same shape, such as
 `?\s`, `?\(`, `?\C-a`). Numbers and booleans come from the external
 tokenizer, which reads the whole symbol first, so `1+`, `1-` and `#topic` are
 symbols.
+
+The grammar has an `lfe` dialect for Lisp Flavoured Erlang. When it is on,
+`defun`, `defmacro` and `match-lambda` may be written as clauses, as in
+`(defun f ((0) 1) ((n) (* n (f (- n 1)))))`. Each clause is a `Clause` node,
+with its patterns in `Patterns` and the constructors in them, such as `(cons
+h t)`, in `PatternList`. The names in a pattern are `LocalName`s. `flet`,
+`flet*` and `fletrec` define local functions the same way. `defmodule` and
+`defrecord` are definers, and `receive`, `after`, `try`, `lc`, `bc` and `fun`
+are special forms. The special forms of the other dialects that LFE lacks,
+such as `loop` and `for`, are ordinary names in it. The external specializer
+`lfeWords` in `src/tokens.ts` reads these words, and only when the dialect is
+on, so the other dialects parse as before. In every dialect `#b(` and `#m(`
+open a vector, which is how LFE writes binaries and maps.
 
 `defgeneric` and `defmethod` are binders now, and a method qualifier such as
 `:before` may sit between the name and the parameter list. A form's body
@@ -67,13 +81,30 @@ The package has one entry point for each dialect, on top of the shared one:
     functions written by `cl-defstruct`, functions named by `defalias`, the
     variables bound by `cl-loop` and the error variable of `condition-case`.
 
+- `lfe()` turns on the `lfe` grammar dialect and adds completion for LFE:
+  - LFE's core forms and macros, the Erlang BIFs that LFE calls without a
+    module, Erlang's operators, and the names of the common Erlang modules.
+  - The functions of those modules after `lists:`, `maps:`, `io:`, `string:`
+    and the others, and after the module name in `(: lists foldl ...)`. Each
+    function shows its arities.
+  - Snippets for `defmodule`, `defun` (plain, with clauses, and with a
+    guard), `defmacro`, `defrecord`, `lambda`, `match-lambda`, `let`, `let*`,
+    `flet`, `fletrec`, `if`, `cond`, `case`, `receive`, `try`, `lc` and `fun`.
+  - The names declared in the file, as for Common Lisp. The variables in a
+    clause's patterns are offered in that clause, and so are the variables
+    bound by patterns in `case`, `receive`, the `catch` of `try`, `let` and
+    the generators of `lc` and `bc`. It also offers the functions written by
+    `defrecord` (`make-person`, `is-person`, `person-name`,
+    `set-person-name`, ...).
+
 Nothing is offered inside strings, comments, characters or keywords, or while
 a new name is being typed.
 
 `src/common-lisp-symbols.ts` lists the standard symbols. SBCL produced it by
 listing the external symbols of the `COMMON-LISP` package (see the comment at
 the top of the file). Emacs 30.1 wrote `src/emacs-lisp-symbols.ts` with
-`scripts/emacs-lisp-symbols.el`, which says how to run it.
+`scripts/emacs-lisp-symbols.el`, which says how to run it. Erlang/OTP wrote
+`src/lfe-symbols.ts` with `scripts/lfe-symbols.escript`.
 
 ### Adding a dialect
 
@@ -91,8 +122,12 @@ point, and `src/<dialect>-symbols.ts` for its built-in names. The helpers in
 When a dialect has binding forms the grammar doesn't know yet, add their names
 to `Binder`, `IterationBinder`, `FunctionBinder` or `Definer` in
 `src/lisp.grammar`, and their completion types to `definitionTypes` in
-`src/locals.ts`. Then export the entry point from `src/index.ts`, and check
-that every other dialect still parses its golden solutions.
+`src/locals.ts`. When a dialect gives a form a shape that would break the
+others, as LFE does with `defun`, add a Lezer dialect for it: list its words
+in an external specializer such as `lfeWords`, and pass the configured
+language to `dialectSupport`. Then export the entry point from
+`src/index.ts`, and check that every other dialect still parses its golden
+solutions.
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/CHANGELOG.md) ]
 
@@ -208,6 +243,13 @@ In Emacs Lisp, a bare `?(`, `?)`, `?[`, `?]`, `?"` or `?;` is not read as a
 character, because `?` is an ordinary symbol in other dialects. Emacs Lisp
 style escapes them anyway, as `?\(`.
 
+In LFE, only the clauses of `defun`, `defmacro`, `match-lambda` and the
+local functions of `flet` and `fletrec` have pattern nodes. The patterns of
+`case`, `receive` and `let` are ordinary lists to the grammar, and completion
+finds their variables from the tree. A clause's patterns treat the first
+symbol of every list as a constructor, so in a binary pattern such as
+`(binary (a (size 8)))` the `a` reads as a call.
+
 The `loop` macro's clauses are ordinary symbols to the grammar. Completion
 finds the variables bound by `for`, `as` and `with` from the text.
 
@@ -249,6 +291,21 @@ Emacs Lisp language support: the shared grammar with Emacs Lisp completion.
 
 The Emacs Lisp completion sources: `emacsLispBuiltins` for the built-in names
 and snippets, and `emacsLispLocals` for the names declared in the file.
+
+**`lfe`**`() → LanguageSupport`
+
+Lisp Flavoured Erlang language support: the shared grammar in its `lfe`
+dialect, with LFE completion.
+
+**`lfeLanguage`**`: LRLanguage`
+
+The Lisp language with the grammar's `lfe` dialect turned on.
+
+**`lfeCompletion`**`: readonly CompletionSource[]`
+
+The LFE completion sources: `lfeBuiltins` for the forms, BIFs, module names
+and snippets, `lfeModuleFunctions` for the functions after `module:`, and
+`lfeLocals` for the names declared in the file.
 
 **`parser`**`: LRParser`
 

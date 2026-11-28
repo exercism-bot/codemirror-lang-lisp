@@ -1,5 +1,8 @@
-import {ExternalTokenizer, InputStream} from "@lezer/lr"
-import {Comment, Number as NumberTerm, Boolean as BooleanTerm, questionChar} from "./parser.terms.js"
+import {ExternalTokenizer, InputStream, Stack} from "@lezer/lr"
+import {
+  Comment, Number as NumberTerm, Boolean as BooleanTerm, questionChar, Dialect_lfe,
+  lfeClauseBinder, lfeClauseFunctionBinder, lfeDefiner, lfeSpecialForm, symbolName
+} from "./parser.terms.js"
 
 const semicolon = 59, hash = 35, pipe = 124, newline = 10, question = 63, backslash = 92
 
@@ -109,3 +112,28 @@ export const atoms = new ExternalTokenizer((input: InputStream) => {
   if (numberPattern.test(word)) input.acceptToken(NumberTerm, word.length)
   else if (booleanPattern.test(word)) input.acceptToken(BooleanTerm, word.length)
 })
+
+// The words the `lfe` dialect reads differently. `defun` and `flet` move here
+// from their Common Lisp kinds, because in LFE they may be written as clauses.
+const lfeTable: Record<string, number> = Object.create(null)
+for (const word of ["defun", "defmacro", "match-lambda"]) lfeTable[word] = lfeClauseBinder
+for (const word of ["flet", "flet*", "fletrec"]) lfeTable[word] = lfeClauseFunctionBinder
+for (const word of ["defmodule", "defrecord"]) lfeTable[word] = lfeDefiner
+// Special forms of the other dialects that LFE doesn't have. In LFE they are
+// ordinary names, and `loop` in particular is the usual name for a local
+// function in `fletrec`.
+const otherDialects =
+  "define define-syntax define-values define-record-type define-structure while loop for " +
+  "begin prog1 prog2 setq setf set! block return return-from unwind-protect syntax-rules " +
+  "syntax-case require provide module struct match parameterize eval-when in-package " +
+  "declaim declare handler-case delay force pcase pcase-exhaustive cl-case cl-ecase " +
+  "cl-typecase cl-etypecase cl-loop cl-block cl-return cl-return-from condition-case " +
+  "save-excursion save-restriction save-match-data with-temp-buffer with-current-buffer interactive"
+for (const word of otherDialects.split(" ")) lfeTable[word] = symbolName
+for (const word of ["receive", "after", "try", "lc", "list-comp", "bc", "binary-comp", "fun"])
+  lfeTable[word] = lfeSpecialForm
+
+export function lfeWords(value: string, stack: Stack) {
+  if (!stack.dialectEnabled(Dialect_lfe)) return -1
+  return lfeTable[value] ?? -1
+}

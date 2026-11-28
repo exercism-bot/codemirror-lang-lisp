@@ -1,13 +1,14 @@
 {
   "name": "@exercism/codemirror-lang-lisp",
   "version": "0.4.0",
-  "description": "Lisp language support for the CodeMirror code editor, with completion for Common Lisp and Emacs Lisp, as used on Exercism",
+  "description": "Lisp language support for the CodeMirror code editor, with completion for Common Lisp, Emacs Lisp and LFE, as used on Exercism",
   "keywords": [
     "editor",
     "code",
     "lisp",
     "common-lisp",
     "emacs-lisp",
+    "lfe",
     "codemirror"
   ],
   "author": "CodinCod <hello@codincod.com>",

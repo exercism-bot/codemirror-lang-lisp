@@ -1,0 +1,105 @@
+# A module and its exports {"dialect": "lfe"}
+
+(defmodule bob
+  (export (hey 1)))
+
+==>
+
+Program(List("(",Definer,Definition,List("(",Callee,List("(",Callee,Number,")"),")"),")"))
+
+# A function written as clauses with a guard {"dialect": "lfe"}
+
+(defun fact
+  ((0) 1)
+  ((n) (when (> n 0))
+   (* n (fact (- n 1)))))
+
+==>
+
+Program(List("(",Binder,Definition,Clause("(",Patterns("(",Number,")"),Number,")"),Clause("(",Patterns("(",LocalName,")"),List("(",SpecialForm,List("(",Callee,Symbol,Number,")"),")"),List("(",Callee,Symbol,List("(",Callee,List("(",Callee,Symbol,Number,")"),")"),")"),")"),")"))
+
+# Clauses may be written in brackets {"dialect": "lfe"}
+
+(defun score
+  [(#\a) 1]
+  [(_) 0])
+
+==>
+
+Program(List("(",Binder,Definition,Clause("[",Patterns("(",Char,")"),Number,"]"),Clause("[",Patterns("(",LocalName,")"),Number,"]"),")"))
+
+# Patterns build values with constructors {"dialect": "lfe"}
+
+(defun go
+  (('() acc) acc)
+  (((cons c rest) acc) (go rest (cons c acc))))
+
+==>
+
+Program(List("(",Binder,Definition,Clause("(",Patterns("(",Quoted(QuoteMark,List("(",")")),LocalName,")"),Symbol,")"),Clause("(",Patterns("(",PatternList("(",Callee,LocalName,LocalName,")"),LocalName,")"),List("(",Callee,Symbol,List("(",Callee,Symbol,Symbol,")"),")"),")"),")"))
+
+# A function with plain parameters {"dialect": "lfe"}
+
+(defun add (x y) (+ x y))
+
+==>
+
+Program(List("(",Binder,Definition,Bindings("(",LocalName,LocalName,")"),List("(",Callee,Symbol,Symbol,")"),")"))
+
+# An anonymous function with clauses {"dialect": "lfe"}
+
+(match-lambda ((x 0) x) ((x y) (div x y)))
+
+==>
+
+Program(List("(",Binder,Clause("(",Patterns("(",LocalName,Number,")"),Symbol,")"),Clause("(",Patterns("(",LocalName,LocalName,")"),List("(",Callee,Symbol,Symbol,")"),")"),")"))
+
+# Local functions, one named loop and one written as clauses {"dialect": "lfe"}
+
+(fletrec ((loop (n acc) (loop (- n 1) acc))
+          (digits ([0 acc] acc) ([n acc] (digits (div n 10) acc))))
+  (loop 5 1))
+
+==>
+
+Program(List("(",FunctionBinder,FunctionBindings("(",FunctionBinding("(",LocalName,Bindings("(",LocalName,LocalName,")"),List("(",Callee,List("(",Callee,Symbol,Number,")"),Symbol,")"),")"),FunctionBinding("(",LocalName,Clause("(",Patterns("[",Number,LocalName,"]"),Symbol,")"),Clause("(",Patterns("[",LocalName,LocalName,"]"),List("(",Callee,List("(",Callee,Symbol,Number,")"),Symbol,")"),")"),")"),")"),List("(",Callee,Number,Number,")"),")"))
+
+# Tuples, binaries and maps {"dialect": "lfe"}
+
+(list #(ok 1) #b(1 2) #M(a 1))
+
+==>
+
+Program(List("(",Callee,Vector(VectorOpen,Symbol,Number,")"),Vector(VectorOpen,Number,Number,")"),Vector(VectorOpen,Symbol,Number,")"),")"))
+
+# Module calls in both spellings {"dialect": "lfe"}
+
+(lists:map #'double/1 (: lists seq 1 10))
+
+==>
+
+Program(List("(",Callee,Quoted(QuoteMark,Symbol),List("(",Callee,Symbol,Symbol,Number,Number,")"),")"))
+
+# Receive with a timeout {"dialect": "lfe"}
+
+(receive ((tuple 'ping pid) (! pid 'pong)) (after 100 'timeout))
+
+==>
+
+Program(List("(",SpecialForm,List("(",List("(",Callee,Quoted(QuoteMark,Symbol),Symbol,")"),List("(",Callee,Symbol,Quoted(QuoteMark,Symbol),")"),")"),List("(",SpecialForm,Number,Quoted(QuoteMark,Symbol),")"),")"))
+
+# A record {"dialect": "lfe"}
+
+(defrecord person name (age 0))
+
+==>
+
+Program(List("(",Definer,Definition,Symbol,List("(",Callee,Number,")"),")"))
+
+# Without the lfe dialect, defun and loop keep their Common Lisp kinds
+
+(defun f ((a 1)) (loop for x in a collect x))
+
+==>
+
+Program(List("(",Binder,Definition,Bindings("(",BoundList("(",LocalName,Number,")"),")"),List("(",SpecialForm,SpecialForm,Symbol,Symbol,Symbol,Symbol,Symbol,")"),")"))

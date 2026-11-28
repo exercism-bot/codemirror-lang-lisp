@@ -66,10 +66,16 @@ export const definitionTypes: Record<string, {type: string, detail?: string}> = 
   defface: {type: "constant", detail: "face"},
   "cl-defstruct": {type: "class", detail: "structure"},
   "define-minor-mode": {type: "function", detail: "minor mode"},
-  "define-derived-mode": {type: "function", detail: "major mode"}
+  "define-derived-mode": {type: "function", detail: "major mode"},
+  // LFE
+  "match-lambda": {type: "function"},
+  defmodule: {type: "namespace", detail: "module"},
+  defrecord: {type: "class", detail: "record"}
 }
 
-const bindingLists = new Set(["Bindings", "IterationBindings", "FunctionBindings"])
+// `Patterns` holds the patterns of an LFE clause, and the names in them are
+// visible in that clause.
+const bindingLists = new Set(["Bindings", "IterationBindings", "FunctionBindings", "Patterns"])
 
 /// The text of a node.
 export function text(state: EditorState, node: SyntaxNode) {
@@ -88,7 +94,8 @@ function scopeOf(name: SyntaxNode): SyntaxNode | null {
 }
 
 function addOption(seen: Map<string, Completion>, option: Completion) {
-  if (!symbolPattern.test(option.label) || option.label.startsWith("&")) return
+  // `_` matches anything in an LFE pattern and binds nothing.
+  if (!symbolPattern.test(option.label) || option.label.startsWith("&") || option.label == "_") return
   if (!seen.has(option.label)) seen.set(option.label, option)
 }
 

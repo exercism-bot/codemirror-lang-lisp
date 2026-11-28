@@ -32,6 +32,19 @@
 // choice is cut here instead of being left ambiguous.
 @precedence { binder @cut }
 
+// The `lfe` dialect reads Lisp Flavoured Erlang. Its forms are listed in
+// `tokens.ts`, and they only exist when the dialect is on, because LFE's
+// `defun` takes a different shape from the one Common Lisp gives it.
+@dialects { lfe }
+
+// In LFE, `defun`, `defmacro` and `match-lambda` may be written as clauses
+// that match their arguments against patterns, and `flet` and `fletrec` may
+// define local functions the same way. A few more LFE words are special forms
+// and definers. Without the dialect this specializer does nothing.
+@external specialize {symbolName} lfeWords from "./tokens.js" {
+  lfeClauseBinder, lfeClauseFunctionBinder, lfeDefiner, lfeSpecialForm
+}
+
 @top Program { item* }
 
 item { form | DatumComment }
@@ -61,6 +74,8 @@ List {
   "(" IterationBinder IterationBindings? item* ")" |
   "(" FunctionBinder FunctionBindings? item* ")" |
   "(" Definer Definition? item* ")" |
+  "(" ClauseBinder Definition? (ClauseParams item* | String? Clause*) ")" |
+  "(" ClauseFunctionBinder ClauseFunctionBindings? item* ")" |
   "(" (head item*)? ")"
 }
 
@@ -135,8 +150,38 @@ Definer {
     "defvar" | "defparameter" | "defconstant" | "defstruct" | "defclass" |
     "deftype" | "define-condition" | "defsetf" | "define-modify-macro" |
     "defconst" | "defcustom" | "defvar-local" | "defgroup" | "defface" |
-    "cl-defstruct" | "define-minor-mode" | "define-derived-mode">
+    "cl-defstruct" | "define-minor-mode" | "define-derived-mode"> |
+  lfeDefiner
 }
+
+// LFE's binding forms. Their nodes carry the same names as the Common Lisp
+// ones, so highlighting, indentation and completion treat them alike.
+ClauseBinder[@name=Binder] { lfeClauseBinder }
+ClauseFunctionBinder[@name=FunctionBinder] { lfeClauseFunctionBinder }
+
+ClauseFunctionBindings[@name=FunctionBindings] {
+  !binder "(" (ClauseFunctionBinding | DatumComment)* ")"
+}
+
+ClauseFunctionBinding[@name=FunctionBinding] {
+  "(" LocalName (ClauseParams item* | Clause*) ")"
+}
+
+// An LFE parameter list holds plain names only. A list that starts with
+// another list is the first of a set of clauses: in `(defun f ((0) 1) ((n)
+// (* n 2)))` each clause is a list of patterns and then a body. That one
+// token of lookahead is all it takes to tell the two shapes apart.
+ClauseParams[@name=Bindings] { "(" (LocalName | DatumComment)* ")" }
+
+Clause { "(" Patterns item* ")" | "[" Patterns item* "]" }
+
+// The patterns of a clause. A bare name in a pattern binds that name, and a
+// list is a constructor such as `(cons h t)` or `(tuple 'ok value)`.
+Patterns { "(" pattern* ")" | "[" pattern* "]" }
+
+pattern { LocalName | plainAtom | Quoted | Vector | PatternList | DatumComment }
+
+PatternList { "(" (Callee pattern*)? ")" | "[" pattern* "]" }
 
 // A method qualifier, `:before` in `(defmethod area :before ((s square)) ...)`.
 // It sits between the name and the parameter list.
@@ -240,7 +285,8 @@ SpecialForm {
     "pcase" | "pcase-exhaustive" | "cl-case" | "cl-ecase" | "cl-typecase" |
     "cl-etypecase" | "cl-loop" | "cl-block" | "cl-return" | "cl-return-from" |
     "condition-case" | "save-excursion" | "save-restriction" | "save-match-data" |
-    "with-temp-buffer" | "with-current-buffer" | "interactive">
+    "with-temp-buffer" | "with-current-buffer" | "interactive"> |
+  lfeSpecialForm
 }
 
 @skip { space | Comment }
@@ -273,9 +319,10 @@ Char { hashChar | questionChar }
 
   ReaderCondMark { "#" $[+\-] }
 
-  // `#(` is a vector, `#s(` a struct, `#3a(` a rank-3 array. They differ in
-  // what they build and not in how they are read, so one opener covers them.
-  VectorOpen { "#" ($[0-9]* $[aA] | $[sS])? "(" }
+  // `#(` is a vector, `#s(` a struct, `#3a(` a rank-3 array, and in LFE `#(`
+  // is a tuple, `#b(` a binary and `#m(` a map. They differ in what they build
+  // and not in how they are read, so one opener covers them.
+  VectorOpen { "#" ($[0-9]* $[aA] | $[sSbBmM])? "(" }
 
   // `#\a`, and named characters like `#\space` and `#\newline`. The single
   // character branch has to allow the delimiters, since `#\(` and `#\;` are
@@ -304,7 +351,10 @@ Char { hashChar | questionChar }
   // between two pipes would read from the `|` of one pattern to the `|` of the
   // next as a single symbol, swallowing the code in between. No Common Lisp
   // symbol written this way carries a bracket.
-  symbolName { symbolChar+ | "|" ![|\n\[\]()]* "|" }
+  //
+  // It is exported so that the `lfe` dialect can turn another dialect's
+  // special form back into a plain name.
+  symbolName[@export] { symbolChar+ | "|" ![|\n\[\]()]* "|" }
 
   // `:key` in Common Lisp, `#:key` in Racket.
   Keyword { ("#:" | ":") symbolChar+ }

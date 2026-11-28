@@ -13,7 +13,8 @@ import {localCompletionSource} from "./locals"
 
 // The nodes that hold a sequence of forms, and so both fold and indent as one.
 const lists =
-  "List Brackets Braces Vector Bindings BoundList IterationBindings FunctionBindings FunctionBinding"
+  "List Brackets Braces Vector Bindings BoundList IterationBindings FunctionBindings FunctionBinding " +
+  "Clause Patterns PatternList"
 
 const listNames = new Set(lists.split(" "))
 

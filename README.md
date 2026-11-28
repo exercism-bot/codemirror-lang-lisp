@@ -1,4 +1,56 @@
-# @codincod/codemirror-lang-lisp [![NPM version](https://img.shields.io/npm/v/@codincod/codemirror-lang-lisp.svg)](https://www.npmjs.org/package/@codincod/codemirror-lang-lisp)
+# @exercism/codemirror-lang-common-lisp [![NPM version](https://img.shields.io/npm/v/@exercism/codemirror-lang-common-lisp.svg)](https://www.npmjs.org/package/@exercism/codemirror-lang-common-lisp)
+
+## This fork
+
+This is Exercism's fork of
+[`@codincod/codemirror-lang-lisp`](https://codeberg.org/reeven/codemirror-lang-lisp)
+by CodinCod, released under the MIT license. Exercism uses it in the Common
+Lisp editor on [exercism.org](https://exercism.org). Our changes live on the
+`exercism` branch, and are published as `@exercism/codemirror-lang-common-lisp`.
+
+The grammar still serves every Lisp. The fork adds these nodes to it:
+
+- `LocalName` for a name bound by a parameter list or a binding form, such as
+  `a` in `(defun f (a) ...)` and `x` in `(let ((x 1)) ...)`.
+- `IterationBinder` and `IterationBindings` for `dolist`, `dotimes`,
+  `with-open-file` and the other forms whose list binds one name and then
+  holds values. In `(dolist (x items) ...)` only `x` is bound.
+- `FunctionBinder`, `FunctionBindings` and `FunctionBinding` for `flet`,
+  `labels` and `macrolet`.
+- `Definer` for `defvar`, `defparameter`, `defconstant`, `defstruct`,
+  `defclass`, `deftype` and `define-condition`, with the name they give as a
+  `Definition`.
+- `LambdaKeyword` for `&optional`, `&key`, `&rest` and the other markers in a
+  parameter list.
+
+`defgeneric` and `defmethod` are binders now, and a method qualifier such as
+`:before` may sit between the name and the parameter list. A form's body
+indents from its own open bracket, so a form that starts partway along a line
+indents correctly.
+
+The package has two entry points:
+
+- `lisp()` is the shared Lisp support. Its completion offers the special forms
+  and the names declared in the file. Other dialects can build on it.
+- `commonLisp()` adds completion for Common Lisp:
+  - Every symbol exported by the `COMMON-LISP` package: special operators,
+    macros, functions, variables and constants.
+  - Snippets for `defun`, `defmacro`, `defmethod`, `defparameter`, `lambda`,
+    `let`, `let*`, `flet`, `labels`, `if`, `when`, `cond`, `case`, `loop`,
+    `dolist`, `dotimes`, `defpackage` with `in-package`, `defstruct`,
+    `defclass`, `handler-case` and `multiple-value-bind`.
+  - The names declared in the file. Functions, macros, global variables,
+    structures and classes are offered everywhere. A parameter or local
+    variable is offered inside the form that binds it. The package also offers
+    the functions written by `defstruct` (`make-point`, `point-x`, ...), the
+    accessors named in `defclass` slots, and the variables bound by `loop`.
+
+Nothing is offered inside strings, comments, characters or keywords, or while
+a new name is being typed.
+
+`src/common-lisp-symbols.ts` lists the standard symbols. SBCL produced it by
+listing the external symbols of the `COMMON-LISP` package (see the comment at
+the top of the file).
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/CHANGELOG.md) ]
 
@@ -24,12 +76,12 @@ This code is released under an
 
 ```javascript
 import {EditorView, basicSetup} from "codemirror"
-import {lisp} from "@codincod/codemirror-lang-lisp"
+import {commonLisp} from "@exercism/codemirror-lang-common-lisp"
 
 const view = new EditorView({
   parent: document.body,
   doc: `(defun greet (name)\n  (format t "hello, ~a~%" name))`,
-  extensions: [basicSetup, lisp()]
+  extensions: [basicSetup, commonLisp()]
 })
 ```
 
@@ -106,10 +158,12 @@ dialect is on screen. Racket is the larger share, so brackets match.
 Special forms are recognised by name and never by scope, so a variable called
 `for` or `match` is coloured as a keyword.
 
-Three binding forms keep a shape the grammar does not follow: `defstruct`,
-`defgeneric` and `defmethod` name their arguments after a qualifier or without
-a list around them, so the first name in them still reads as a call. That is
-0.05% of the heads in the corpus.
+When `defstruct` has options, as in `(defstruct (point (:conc-name p-)) x
+y)`, its name stays inside the options list and reads as a call. Completion
+still finds it.
+
+The `loop` macro's clauses are ordinary symbols to the grammar. Completion
+finds the variables bound by `for`, `as` and `with` from the text.
 
 ## API Reference
 
@@ -125,6 +179,21 @@ with highlighting and indentation information.
 **`lispCompletion`**`: CompletionSource`
 
 Autocompletion for the special forms the grammar recognises.
+
+**`localCompletionSource`**`: CompletionSource`
+
+Autocompletion for the names declared in the file that are in scope at the
+cursor.
+
+**`commonLisp`**`() → LanguageSupport`
+
+Common Lisp language support: the shared grammar with Common Lisp completion.
+
+**`commonLispCompletion`**`: readonly CompletionSource[]`
+
+The Common Lisp completion sources: `commonLispBuiltins` for the standard
+symbols and snippets, and `commonLispLocals` for the names declared in the
+file.
 
 **`parser`**`: LRParser`
 

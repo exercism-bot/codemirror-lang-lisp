@@ -22,7 +22,7 @@ Program(List("(",Callee,Quoted(QuoteMark,Symbol),Symbol,")"))
 
 ==>
 
-Program(List("(",Binder,Bindings("(",BoundList("[",Symbol,Number,"]"),")"),Braces("{",Symbol,"}"),")"))
+Program(List("(",Binder,Bindings("(",BoundList("[",LocalName,Number,"]"),")"),Braces("{",Symbol,"}"),")"))
 
 # A dotted pair
 
@@ -123,8 +123,8 @@ Program(List("(",Callee,Brackets("[",Symbol,Symbol,Symbol,"]"),Brackets("[",Symb
 
 Program(
   List("(",Callee,Symbol,")"),
-  List("(",List("(",Binder,Bindings("(",Symbol,")"),Symbol,")"),Number,")"),
-  List("(",Binder,Bindings("(",BoundList("[",Symbol,Number,"]"),")"),Symbol,")"))
+  List("(",List("(",Binder,Bindings("(",LocalName,")"),Symbol,")"),Number,")"),
+  List("(",Binder,Bindings("(",BoundList("[",LocalName,Number,"]"),")"),Symbol,")"))
 
 # An empty list has no head
 

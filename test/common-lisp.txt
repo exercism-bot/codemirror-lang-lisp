@@ -1,0 +1,97 @@
+# A parameter list with lambda list keywords
+
+(defun f (a &optional (b 1) &key c) (+ a b))
+
+==>
+
+Program(List("(",Binder,Definition,Bindings("(",LocalName,LambdaKeyword,BoundList("(",LocalName,Number,")"),LambdaKeyword,LocalName,")"),List("(",Callee,Symbol,Symbol,")"),")"))
+
+# dolist binds only its first name
+
+(dolist (x items) (print x))
+
+==>
+
+Program(List("(",IterationBinder,IterationBindings("(",LocalName,Symbol,")"),List("(",Callee,Symbol,")"),")"))
+
+# dotimes and with-open-file bind one name too
+
+(dotimes (i (length xs)) i)
+(with-open-file (s "f.txt" :direction :input) (read-line s))
+
+==>
+
+Program(
+  List("(",IterationBinder,IterationBindings("(",LocalName,List("(",Callee,Symbol,")"),")"),Symbol,")"),
+  List("(",IterationBinder,IterationBindings("(",LocalName,String,Keyword,Keyword,")"),List("(",Callee,Symbol,")"),")"))
+
+# flet and labels bind local functions
+
+(labels ((twice (x) (* 2 x)) (one () 1)) (twice (one)))
+
+==>
+
+Program(List("(",FunctionBinder,FunctionBindings("(",
+  FunctionBinding("(",LocalName,Bindings("(",LocalName,")"),List("(",Callee,Number,Symbol,")"),")"),
+  FunctionBinding("(",LocalName,Bindings("(",")"),Number,")"),")"),
+  List("(",Callee,List("(",Callee,")"),")"),")"))
+
+# Global variables and constants are definitions
+
+(defparameter *limit* 10)
+(defconstant +pi+ 3.14)
+
+==>
+
+Program(List("(",Definer,Definition,Number,")"),List("(",Definer,Definition,Number,")"))
+
+# A structure with options keeps its name in the list
+
+(defstruct (point (:conc-name p-)) x y)
+
+==>
+
+Program(List("(",Definer,List("(",Callee,List("(",Keyword,Symbol,")"),")"),Symbol,Symbol,")"))
+
+# A class
+
+(defclass circle (shape) ((radius :initarg :radius :accessor radius)))
+
+==>
+
+Program(List("(",Definer,Definition,List("(",Callee,")"),
+  List("(",List("(",Callee,Keyword,Keyword,Keyword,Symbol,")"),")"),")"))
+
+# A method with a qualifier
+
+(defmethod area :before ((s square)) s)
+
+==>
+
+Program(List("(",Binder,Definition,Keyword,Bindings("(",BoundList("(",LocalName,Symbol,")"),")"),Symbol,")"))
+
+# Function quote, characters and a nested block comment
+
+(remove-if #'evenp (list #\a #\Space)) #| outer #| inner |# |#
+
+==>
+
+Program(List("(",Callee,Quoted(QuoteMark,Symbol),List("(",Callee,Char,Char,")"),")"),Comment)
+
+# loop keeps its clauses as ordinary forms
+
+(loop for x in xs when (evenp x) collect x)
+
+==>
+
+Program(List("(",SpecialForm,SpecialForm,Symbol,Symbol,Symbol,SpecialForm,List("(",Callee,Symbol,")"),Symbol,Symbol,")"))
+
+# A package definition
+
+(defpackage :leap (:use :cl) (:export #:leap-year-p))
+(in-package :leap)
+
+==>
+
+Program(List("(",Callee,Keyword,List("(",Keyword,Keyword,")"),List("(",Keyword,Keyword,")"),")"),
+  List("(",SpecialForm,Keyword,")"))

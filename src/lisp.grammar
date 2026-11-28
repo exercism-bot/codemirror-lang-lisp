@@ -57,7 +57,10 @@ plainForm {
 //
 // The first branch is a form that binds names; see `Binder` below.
 List {
-  "(" Binder Definition? Bindings? item* ")" |
+  "(" Binder Definition? qualifier* Bindings? item* ")" |
+  "(" IterationBinder IterationBindings? item* ")" |
+  "(" FunctionBinder FunctionBindings? item* ")" |
+  "(" Definer Definition? item* ")" |
   "(" (head item*)? ")"
 }
 
@@ -89,12 +92,45 @@ Callee { symbolName }
 // parses clean, which is what it parsed before any of this.
 Binder {
   @specialize<symbolName,
-    "lambda" | "lambda*" | "defun" | "defmacro" |
+    "lambda" | "lambda*" | "defun" | "defmacro" | "defgeneric" | "defmethod" |
     "let" | "let*" | "letrec" | "letrec*" | "let-values" | "let*-values" |
-    "flet" | "labels" | "macrolet" |
-    "do" | "do*" | "dolist" | "dotimes" |
+    "do" | "do*" | "with-slots" |
     "multiple-value-bind" | "destructuring-bind">
 }
+
+// Forms whose next list starts with one name and goes on with ordinary forms:
+// `(dolist (x items) ...)` binds `x`, and `items` is a value. Reading them as
+// a `Binder` would make `items` a bound name too.
+IterationBinder {
+  @specialize<symbolName,
+    "dolist" | "dotimes" | "do-symbols" | "do-external-symbols" | "do-all-symbols" |
+    "with-open-file" | "with-open-stream" | "with-input-from-string" |
+    "with-output-to-string" | "with-hash-table-iterator" | "with-package-iterator">
+}
+
+IterationBindings { !binder "(" LocalName item* ")" }
+
+// Forms that bind local functions: `(flet ((twice (x) (* 2 x))) ...)`. Each
+// binding is a name, a parameter list and a body.
+FunctionBinder { @specialize<symbolName, "flet" | "labels" | "macrolet"> }
+
+FunctionBindings { !binder "(" (FunctionBinding | DatumComment)* ")" }
+
+FunctionBinding { "(" LocalName Bindings? item* ")" }
+
+// Forms that give a global name to something other than a function:
+// `(defparameter *limit* 10)`, `(defstruct point x y)`. The name is a
+// `Definition`. The rest of the form is ordinary, so `(defstruct (point
+// (:conc-name p-)) x y)` still parses, with the name inside the list.
+Definer {
+  @specialize<symbolName,
+    "defvar" | "defparameter" | "defconstant" | "defstruct" | "defclass" |
+    "deftype" | "define-condition" | "defsetf" | "define-modify-macro">
+}
+
+// A method qualifier, `:before` in `(defmethod area :before ((s square)) ...)`.
+// It sits between the name and the parameter list.
+qualifier { !binder Keyword }
 
 // The name a binder gives: `f` in `(defun f (a b) ...)`, `loop` in Racket's
 // named let. It is a definition rather than a call, and `(lambda args body)`
@@ -112,7 +148,7 @@ Bindings { !binder "(" bound* ")" | !binder "[" bound* "]" }
 // a value rather than a binding list. The grammar cannot tell that shape from a
 // named `let` until it is too late, so what it can do is not fail on it.
 bound {
-  BoundList | Symbol | Binder | plainAtom | Quoted | Vector | Braces |
+  BoundList | LocalName | Binder | plainAtom | Quoted | Vector | Braces |
   ReaderConditional | DatumComment
 }
 
@@ -121,7 +157,11 @@ BoundList {
   "[" (boundHead item*)? "]"
 }
 
-boundHead { Symbol | Binder | plainForm | DatumComment }
+boundHead { LocalName | Binder | plainForm | DatumComment }
+
+// A name bound by a binding form: `a` in `(defun f (a) ...)` and `x` in `(let
+// ((x 1)) ...)`. Its scope is the form that binds it.
+LocalName { symbolName }
 
 Brackets { "[" item* "]" }
 Braces { "{" item* "}" }
@@ -148,7 +188,15 @@ plainAtom {
   Keyword |
   LangLine |
   Dot |
+  LambdaKeyword |
   SpecialForm
+}
+
+// The markers inside a Common Lisp parameter list. They bind nothing.
+LambdaKeyword {
+  @specialize<symbolName,
+    "&optional" | "&rest" | "&key" | "&body" | "&aux" | "&allow-other-keys" |
+    "&whole" | "&environment">
 }
 
 Symbol { symbolName }
@@ -169,8 +217,6 @@ Dot { @specialize<symbolName, "."> }
 // left alone for that reason.
 SpecialForm {
   @specialize<symbolName,
-    "defvar" | "defparameter" | "defconstant" |
-    "defstruct" | "defclass" | "defmethod" | "defgeneric" |
     "define" | "define-syntax" | "define-values" | "define-record-type" |
     "define-structure" |
     "if" | "cond" | "case" | "when" | "unless" | "while" | "loop" | "for" |

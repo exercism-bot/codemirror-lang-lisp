@@ -11,5 +11,5 @@
     "skipLibCheck": true,
     "noEmitOnError": true
   },
-  "include": ["src/lisp.ts", "src/tokens.ts", "src/parser.d.ts", "src/parser.terms.d.ts"]
+  "include": ["src/index.ts", "src/lisp.ts", "src/locals.ts", "src/common-lisp.ts", "src/common-lisp-symbols.ts", "src/tokens.ts", "src/parser.d.ts", "src/parser.terms.d.ts"]
 }

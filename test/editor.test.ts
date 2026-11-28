@@ -21,7 +21,8 @@ const probe = tagHighlighter([
   {tag: t.character, class: "character"},
   {tag: t.comment, class: "comment"},
   {tag: t.meta, class: "meta"},
-  {tag: t.punctuation, class: "punctuation"}
+  {tag: t.punctuation, class: "punctuation"},
+  {tag: t.modifier, class: "modifier"}
 ])
 
 function classesFor(code: string) {
@@ -86,4 +87,21 @@ test("the line that closes a form comes back out", () => {
 
 test("brackets indent like parentheses", () => {
   assert.equal(indentAt("(let ([x 1]\n\n", 12), 6)
+})
+
+test("Common Lisp definitions and bound names carry definition tags", () => {
+  has("(defparameter *x* 1)", "defparameter", "keyword")
+  has("(defparameter *x* 1)", "*x*", "variableName")
+  has("(dolist (x xs) x)", "dolist", "keyword")
+  has("(defun f (a &rest b) a)", "&rest", "modifier")
+})
+
+test("the bodies of dolist, flet and defstruct indent by one unit", () => {
+  assert.equal(indentAt("(dolist (x xs)\n\n", 15), 2)
+  assert.equal(indentAt("(defstruct point\n\n", 17), 2)
+  assert.equal(indentAt("(flet ((f (x)\n\n", 14), 9)
+})
+
+test("a form that starts partway along a line indents from its bracket", () => {
+  assert.equal(indentAt("(print (let ((x 1))\n\n", 20), 9)
 })

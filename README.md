@@ -7,25 +7,25 @@ This is Exercism's fork of
 by CodinCod, released under the MIT license. Exercism uses it in the Common
 Lisp, Emacs Lisp and Lisp Flavoured Erlang (LFE) editors on
 [exercism.org](https://exercism.org). Our
-changes live on the `exercism` branch, and are published as
+changes are on the `main` branch and are published as
 `@exercism/codemirror-lang-lisp`.
 
-The grammar still serves every Lisp. The fork adds these nodes to it:
+The grammar serves every Lisp dialect. The fork adds these nodes to it:
 
 - `LocalName` for a name bound by a parameter list or a binding form, such as
   `a` in `(defun f (a) ...)` and `x` in `(let ((x 1)) ...)`.
 - `IterationBinder` and `IterationBindings` for `dolist`, `dotimes`,
-  `with-open-file` and the other forms whose list binds one name and then
+  `with-open-file` and the other forms where the list binds one name and then
   holds values. In `(dolist (x items) ...)` only `x` is bound.
 - `FunctionBinder`, `FunctionBindings` and `FunctionBinding` for `flet`,
   `labels` and `macrolet`.
 - `Definer` for `defvar`, `defparameter`, `defconstant`, `defstruct`,
-  `defclass`, `deftype` and `define-condition`, with the name they give as a
+  `defclass`, `deftype` and `define-condition`, with the name being defined as a
   `Definition`.
 - `LambdaKeyword` for `&optional`, `&key`, `&rest` and the other markers in a
   parameter list.
 
-Each of these also knows the Emacs Lisp forms of the same shape, such as
+Each of these nodes also covers the Emacs Lisp forms of the same shape, such as
 `cl-defun`, `defsubst`, `when-let*`, `seq-let`, `cl-dolist`, `cl-labels`,
 `defconst` and `defcustom`. The grammar reads Emacs Lisp characters (`?a`,
 `?\s`, `?\(`, `?\C-a`). Numbers and booleans come from the external
@@ -33,19 +33,19 @@ tokenizer, which reads the whole symbol first, so `1+`, `1-` and `#topic` are
 symbols.
 
 The grammar has an `lfe` dialect for Lisp Flavoured Erlang. When it is on,
-`defun`, `defmacro` and `match-lambda` may be written as clauses, as in
+`defun`, `defmacro` and `match-lambda` can be written as clauses, as in
 `(defun f ((0) 1) ((n) (* n (f (- n 1)))))`. Each clause is a `Clause` node,
 with its patterns in `Patterns` and the constructors in them, such as `(cons
 h t)`, in `PatternList`. The names in a pattern are `LocalName`s. `flet`,
 `flet*` and `fletrec` define local functions the same way. `defmodule` and
 `defrecord` are definers, and `receive`, `after`, `try`, `lc`, `bc` and `fun`
-are special forms. The special forms of the other dialects that LFE lacks,
-such as `loop` and `for`, are ordinary names in it. The external specializer
-`lfeWords` in `src/tokens.ts` reads these words, and only when the dialect is
-on, so the other dialects parse as before. In every dialect `#b(` and `#m(`
+are special forms. In the `lfe` dialect, special forms from the other dialects that LFE
+lacks, such as `loop` and `for`, are ordinary names. The external specializer
+`lfeWords` in `src/tokens.ts` reads these words when the dialect is on, so the
+other dialects are unaffected. In every dialect `#b(` and `#m(`
 open a vector, which is how LFE writes binaries and maps.
 
-`defgeneric` and `defmethod` are binders now, and a method qualifier such as
+`defgeneric` and `defmethod` are binders, and a method qualifier such as
 `:before` may sit between the name and the parameter list. A form's body
 indents from its own open bracket, so a form that starts partway along a line
 indents correctly.
@@ -115,19 +115,19 @@ point, and `src/<dialect>-symbols.ts` for its built-in names. The helpers in
 - `builtinSource` turns the built-in names and the snippets into a completion
   source.
 - `localsSource` completes the names declared in the file. A dialect can add
-  the names its own forms define, using `eachForm` and helpers such as
+  the names defined by its own forms, using `eachForm` and helpers such as
   `structureNames` and `loopNames`.
 - `dialectSupport` wraps the sources in a `LanguageSupport`.
 
-When a dialect has binding forms the grammar doesn't know yet, add their names
+If a dialect has binding forms missing from the grammar, add their names
 to `Binder`, `IterationBinder`, `FunctionBinder` or `Definer` in
 `src/lisp.grammar`, and their completion types to `definitionTypes` in
 `src/locals.ts`. When a dialect gives a form a shape that would break the
 others, as LFE does with `defun`, add a Lezer dialect for it: list its words
 in an external specializer such as `lfeWords`, and pass the configured
 language to `dialectSupport`. Then export the entry point from
-`src/index.ts`, and check that every other dialect still parses its golden
-solutions.
+`src/index.ts`, and check that every other dialect still parses the example
+solutions of its Exercism track.
 
 [ [**CHANGELOG**](https://codeberg.org/reeven/codemirror-lang-lisp/src/branch/master/CHANGELOG.md) ]
 
